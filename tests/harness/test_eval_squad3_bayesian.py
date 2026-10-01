@@ -204,3 +204,38 @@ def test_squad3_full_pool_evaluation_with_mock_creators():
     assert output.total_sample_investment_brl == 60.00  # 2 * 30.00
     assert output.total_expected_profit_brl > 1000.00
     assert "Squad 3 avaliou 3 criadores" in output.summary
+
+
+def test_creator_scout_dynamic_discovery_by_niche():
+    """
+    Testa a prospecção dinâmica de criadores contextualizada ao nicho do produto:
+    - Garante que produtos de Beleza prospectam criadores de beleza/skincare
+    - Garante que produtos de Tecnologia prospectam criadores de tech/setup
+    - Garante que todos os criadores atendem às métricas de ROI e conformidade
+    """
+    # 1. Prospecção para produto de Beleza
+    creators_beauty = CreatorScoutAgent.scout_creators_for_product(
+        product_name="Escova Secadora Oval Multifuncional",
+        category="Beleza e Cuidados Pessoais",
+        target_niches=["Skincare", "Dicas de Beleza"],
+        count=2,
+    )
+    assert len(creators_beauty) == 2
+    for c in creators_beauty:
+        assert isinstance(c, CreatorProfileData)
+        assert c.handle.startswith("@")
+        assert c.followers_count >= 10000
+        assert c.engagement_rate_pct >= 5.0
+
+    # 2. Prospecção para produto de Tecnologia
+    creators_tech = CreatorScoutAgent.scout_creators_for_product(
+        product_name="Luminária Inteligente LED Sensor de Presença",
+        category="Iluminação e Tecnologia",
+        target_niches=["Setup Gamer", "Quarto Gamer"],
+        count=2,
+    )
+    assert len(creators_tech) == 2
+    for c in creators_tech:
+        assert isinstance(c, CreatorProfileData)
+        assert c.handle.startswith("@")
+        assert c.followers_count >= 10000

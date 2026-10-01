@@ -349,7 +349,14 @@ def node_squad3_affiliates(state: AgentState) -> Dict[str, Any]:
 
     prospected = state.get("prospected_creators")
     if not prospected:
-        prospected = get_mock_creators()
+        category = prod.get("category", "Utilidades")
+        target_niches = prod.get("target_niches", [])
+        prospected = CreatorScoutAgent.scout_creators_for_product(
+            product_name=prod_name,
+            category=category,
+            target_niches=target_niches,
+            count=3,
+        )
 
     agent = BayesianOutreachAgent(min_roi_multiplier=3.0)
     output = agent.process_creators_pool(

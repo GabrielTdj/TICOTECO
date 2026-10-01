@@ -570,7 +570,16 @@ async def command_pitch(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     else:
         prods = db_manager.list_products(limit=1)
         prod = prods[0] if prods else {"name": "Produto Viral", "category": "Utilidades"}
-        creator = {"handle": "@criador", "niche": prod.get("category", "Utilidades")}
+        from squads.squad_affiliates import CreatorScoutAgent
+        scouted = CreatorScoutAgent.scout_creators_for_product(
+            product_name=prod.get("name", "Produto Viral"),
+            category=prod.get("category", "Utilidades"),
+            count=1,
+        )
+        if scouted:
+            creator = scouted[0].model_dump()
+        else:
+            creator = {"handle": "@criador", "niche": prod.get("category", "Utilidades")}
 
     from squads.outreach_dispatcher import OutreachDispatcher
     pkg = OutreachDispatcher.create_creator_package(creator=creator, product=prod)
