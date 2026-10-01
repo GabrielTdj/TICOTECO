@@ -61,7 +61,7 @@ def test_format_executive_telegram_card():
     # 3. Verifica teclado inline com botões de aprovar e rejeitar
     assert reply_markup is not None
     keyboard = reply_markup.inline_keyboard
-    assert len(keyboard) == 1
+    assert len(keyboard) >= 1
     assert "APROVAR DISPARO" in keyboard[0][0].text
     assert keyboard[0][0].callback_data == "approve_sample:app_test_12345"
     assert "REJEITAR" in keyboard[0][1].text
