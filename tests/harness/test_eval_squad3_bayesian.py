@@ -1,0 +1,206 @@
+"""
+🧪 EVALUATION HARNESS - SQUAD 3: AFILIADOS & ROI BAYESIANO
+Validação determinística do cálculo do Valor Esperado E[Lucro], Trava de Segurança Financeira (3x Custo),
+geração de pitches personalizados e avaliação do pool de criadores mockados.
+"""
+
+import pytest
+from squads.squad_affiliates import (
+    CreatorProfileData,
+    BayesianROIAnalysis,
+    PersonalizedPitchGenerator,
+    CreatorScoutAgent,
+    BayesianOutreachAgent,
+    calculate_bayesian_expected_profit,
+)
+from tests.harness.mock_data import get_mock_creators, MOCK_CREATOR_PROFILE
+
+
+def test_bayesian_expected_profit_calculation_exact():
+    """
+    Testa a acurácia matemática da fórmula do E[Lucro] com precisão decimal:
+    Retorno_Bruto = P_Post * P_Viral * GMV * Margem
+    E[Lucro] = Retorno_Bruto - Custo_Amostra
+    """
+    # Dados de teste: Casa Organizadinha
+    p_post = 0.85
+    p_viral = 0.35
+    gmv = 4500.00
+    margin = 0.57
+    sample_cost = 30.00
+
+    result = calculate_bayesian_expected_profit(
+        post_probability_p_post=p_post,
+        viral_probability_p_viral=p_viral,
+        estimated_gmv_brl=gmv,
+        net_margin_pct=margin,
+        sample_cost_brl=sample_cost,
+        min_roi_multiplier=3.0,
+        creator_handle="@casaorganizadinha",
+    )
+
+    # Retorno Bruto esperado: 0.85 * 0.35 * 4500 * 0.57 = 763.0875 -> 763.09
+    assert result.gross_expected_return_brl == pytest.approx(763.09, abs=0.05)
+    # E[Lucro]: 763.09 - 30.00 = 733.09
+    assert result.expected_profit_brl == pytest.approx(733.09, abs=0.05)
+    # ROI Ratio: 733.09 / 30.00 = 24.44x
+    assert result.expected_roi_ratio == pytest.approx(24.44, abs=0.1)
+    # Trava de segurança (733.09 >= 3 * 30 = 90) -> Aprovado
+    assert result.qualified_for_sample is True
+    assert result.rejection_reason is None
+
+
+def test_financial_safety_guardrail_rejection():
+    """
+    Testa a trava de segurança financeira obrigatória:
+    Criador com E[Lucro] < 3 * Custo_Amostra DEVE ser rejeitado.
+    """
+    # Criador inativo/baixo engajamento: Lucca
+    p_post = 0.20
+    p_viral = 0.02
+    gmv = 150.00
+    margin = 0.57
+    sample_cost = 30.00
+
+    result = calculate_bayesian_expected_profit(
+        post_probability_p_post=p_post,
+        viral_probability_p_viral=p_viral,
+        estimated_gmv_brl=gmv,
+        net_margin_pct=margin,
+        sample_cost_brl=sample_cost,
+        min_roi_multiplier=3.0,
+        creator_handle="@vlogdolucca_inativo",
+    )
+
+    # Retorno Bruto: 0.20 * 0.02 * 150 * 0.57 = 0.34
+    assert result.gross_expected_return_brl < 1.0
+    # E[Lucro]: ~ 0.34 - 30.00 = -29.66
+    assert result.expected_profit_brl < 0.0
+    # Trava de segurança DEVE rejeitar
+    assert result.qualified_for_sample is False
+    assert result.rejection_reason is not None
+    assert "abaixo da trava de segurança financeira" in result.rejection_reason
+
+
+def test_financial_safety_boundary_conditions():
+    """
+    Testa condições de contorno da trava de 3.0x:
+    - 2.99x Custo -> REJEITADO
+    - 3.00x Custo -> APROVADO
+    """
+    sample_cost = 50.00
+    # 1. Caso 2.9x: Gross = 50 + (2.9 * 50) = 195.00 -> E[Lucro] = 145.00 (< 150.00)
+    # P_Post * P_Viral * GMV * Margem = 195.00
+    res_below = calculate_bayesian_expected_profit(
+        post_probability_p_post=1.0,
+        viral_probability_p_viral=1.0,
+        estimated_gmv_brl=390.00,
+        net_margin_pct=0.50,  # 390 * 0.5 = 195.00 Gross -> E[Lucro] = 145.00
+        sample_cost_brl=sample_cost,
+        min_roi_multiplier=3.0,
+    )
+    assert res_below.expected_profit_brl == 145.00
+    assert res_below.expected_roi_ratio == 2.90
+    assert res_below.qualified_for_sample is False
+
+    # 2. Caso 3.0x exato: Gross = 50 + (3.0 * 50) = 200.00 -> E[Lucro] = 150.00
+    res_exact = calculate_bayesian_expected_profit(
+        post_probability_p_post=1.0,
+        viral_probability_p_viral=1.0,
+        estimated_gmv_brl=400.00,
+        net_margin_pct=0.50,  # 400 * 0.5 = 200.00 Gross -> E[Lucro] = 150.00
+        sample_cost_brl=sample_cost,
+        min_roi_multiplier=3.0,
+    )
+    assert res_exact.expected_profit_brl == 150.00
+    assert res_exact.expected_roi_ratio == 3.00
+    assert res_exact.qualified_for_sample is True
+
+
+def test_personalized_pitch_generation_structure():
+    """
+    Testa a geração de mensagens de abordagem fria personalizadas.
+    Garante presença de elementos de copywriting de alta conversão.
+    """
+    creator = CreatorProfileData(
+        handle="@casaorganizadinha",
+        creator_name="Juliana Santos",
+        platform="TIKTOK",
+        followers_count=48500,
+        average_video_views=62000,
+        engagement_rate_pct=8.4,
+        niche="Organização Doméstica & Cozinha",
+        compliance_score=0.98,
+        post_probability_p_post=0.85,
+        viral_probability_p_viral=0.35,
+        estimated_gmv_brl=4500.00,
+        net_margin_pct=0.57,
+        sample_cost_brl=30.00,
+    )
+
+    pitch = PersonalizedPitchGenerator.generate_pitch(
+        creator=creator,
+        product_name="Mini Selador Térmico Portátil",
+        highlight_feature="vedação rápida de sacos de comida",
+        custom_commission_pct=15.0,
+    )
+
+    assert pitch.creator_handle == "@casaorganizadinha"
+    assert "Juliana" in pitch.subject_or_hook or "Juliana" in pitch.full_pitch_message
+    assert "Mini Selador Térmico Portátil" in pitch.product_name
+    assert "Organização Doméstica & Cozinha" in pitch.personalized_compliment or "Organização" in pitch.full_pitch_message
+    assert "100% grátis" in pitch.value_proposition or "100% grátis" in pitch.full_pitch_message
+    assert "15%" in pitch.commission_offer
+    assert "CEP" in pitch.call_to_action
+    assert len(pitch.full_pitch_message) > 100
+
+
+def test_creator_scout_filtering():
+    """
+    Testa o agente Creator Scout na filtragem prévia de candidatos por tamanho e engajamento.
+    """
+    scout = CreatorScoutAgent(min_followers=10000, min_engagement_rate=3.0)
+    mock_list = get_mock_creators()
+
+    candidates = scout.filter_candidates(mock_list, target_niche="cozinha")
+    assert len(candidates) >= 1
+    for c in candidates:
+        assert c.followers_count >= 10000
+        assert c.engagement_rate_pct >= 3.0
+        assert c.compliance_score >= 0.5
+
+
+def test_squad3_full_pool_evaluation_with_mock_creators():
+    """
+    Testa a execução completa do Squad 3 com a lista de criadores mockados.
+    Garante que criadores de alto ROI são qualificados com pitch e os de baixo ROI são rejeitados.
+    """
+    agent = BayesianOutreachAgent(min_roi_multiplier=3.0)
+    mock_creators = get_mock_creators()
+
+    output = agent.process_creators_pool(
+        creators=mock_creators,
+        product_name="Mini Selador Térmico Portátil",
+    )
+
+    assert output.evaluated_creators_count == 3
+    # 2 criadores qualificados (@casaorganizadinha, @achadinhosda_mari), 1 rejeitado (@vlogdolucca_inativo)
+    assert output.qualified_creators_count == 2
+    assert len(output.qualified_for_sample) == 2
+
+    # Verifica os qualificados
+    handles_qualified = [res.creator.handle for res in output.qualified_for_sample]
+    assert "@casaorganizadinha" in handles_qualified
+    assert "@achadinhosda_mari" in handles_qualified
+    assert "@vlogdolucca_inativo" not in handles_qualified
+
+    # Verifica se os qualificados possuem pitch gerado
+    for q in output.qualified_for_sample:
+        assert q.pitch is not None
+        assert q.pitch.full_pitch_message != ""
+        assert q.roi_analysis.expected_roi_ratio >= 3.0
+
+    # Verifica métricas consolidadas
+    assert output.total_sample_investment_brl == 60.00  # 2 * 30.00
+    assert output.total_expected_profit_brl > 1000.00
+    assert "Squad 3 avaliou 3 criadores" in output.summary

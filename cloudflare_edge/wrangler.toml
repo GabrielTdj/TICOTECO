@@ -1,0 +1,18 @@
+name = "social-commerce-edge-worker"
+main = "src/index.ts"
+compatibility_date = "2026-08-21"
+
+# Agendador 24/7 (Executa a cada 2 horas)
+[triggers]
+crons = ["0 */2 * * *"]
+
+# Bucket R2 para armazenar os vídeos dos anúncios com taxa zero de transferência
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "social-commerce-videos"
+
+# Variáveis de Ambiente
+[vars]
+TELEGRAM_BOT_NAME = "SocialCommerceAIBot"
+ENVIRONMENT = "production"
+SUPABASE_URL = "https://placeholder-supabase-url.supabase.co"

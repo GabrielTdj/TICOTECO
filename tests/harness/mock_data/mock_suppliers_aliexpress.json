@@ -1,0 +1,50 @@
+[
+  {
+    "product_id": "prod_trend_001",
+    "product_name": "Mini Selador Térmico Portátil para Embalagens",
+    "supplier_id": "supp_br_881",
+    "supplier_name": "Distribuidora Nacional Eletro Express SP",
+    "origin": "NATIONAL",
+    "cost_price_brl": 18.00,
+    "shipping_cost_brl": 12.00,
+    "platform_tax_estimated_brl": 4.00,
+    "total_unit_cost_brl": 34.00,
+    "delivery_time_days": 3,
+    "stock_available": 2500,
+    "supplier_rating": 4.9,
+    "supplier_url": "https://supplier.com/item/mini-selador-termico-br",
+    "minimum_order_quantity": 1
+  },
+  {
+    "product_id": "prod_trend_002",
+    "product_name": "Escova Massageadora Facial Ultrassônica 3 em 1",
+    "supplier_id": "supp_int_902",
+    "supplier_name": "Shenzhen Global Beauty Tech Co.",
+    "origin": "INTERNATIONAL",
+    "cost_price_brl": 24.50,
+    "shipping_cost_brl": 14.00,
+    "platform_tax_estimated_brl": 5.00,
+    "total_unit_cost_brl": 43.50,
+    "delivery_time_days": 11,
+    "stock_available": 10000,
+    "supplier_rating": 4.8,
+    "supplier_url": "https://aliexpress.com/item/10050067890123.html",
+    "minimum_order_quantity": 1
+  },
+  {
+    "product_id": "prod_trend_003",
+    "product_name": "Fidget Spinner Metálico Vintage com LED",
+    "supplier_id": "supp_int_404",
+    "supplier_name": "Yiwu Toy Surplus Exporter",
+    "origin": "INTERNATIONAL",
+    "cost_price_brl": 15.00,
+    "shipping_cost_brl": 15.00,
+    "platform_tax_estimated_brl": 3.00,
+    "total_unit_cost_brl": 33.00,
+    "delivery_time_days": 15,
+    "stock_available": 500,
+    "supplier_rating": 3.9,
+    "supplier_url": "https://aliexpress.com/item/10050011223344.html",
+    "minimum_order_quantity": 5
+  }
+]

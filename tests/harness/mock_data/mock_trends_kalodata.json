@@ -1,0 +1,80 @@
+[
+  {
+    "id": "prod_trend_001",
+    "name": "Mini Selador Térmico Portátil para Embalagens",
+    "category": "Cozinha & Utilidades Domésticas",
+    "trend_source": "KALODATA_TIKTOK_SHOP",
+    "sales_growth_7d_pct": 350.0,
+    "sales_velocity_score": 92.0,
+    "competitor_ad_longevity_days": 14,
+    "average_rating": 4.8,
+    "total_reviews_count": 1420,
+    "estimated_market_demand_score": 90.0,
+    "bass_diffusion": {
+      "sales_t0": 120,
+      "sales_t1": 450,
+      "sales_t2": 1580,
+      "acceleration_d2v_dt2": 800.0,
+      "lifecycle_phase": "EARLY_EXPANSION"
+    },
+    "search_trends": {
+      "google_trends_score": 88,
+      "tiktok_hashtag_views": 15400000,
+      "shopee_search_index": 94
+    },
+    "suggested_retail_price_brl": 79.90,
+    "target_niches": ["Organização Doméstica", "Dicas de Cozinha", "Achadinhos Shopee"]
+  },
+  {
+    "id": "prod_trend_002",
+    "name": "Escova Massageadora Facial Ultrassônica 3 em 1",
+    "category": "Beleza & Cuidados Pessoais",
+    "trend_source": "TIKTOK_CREATIVE_CENTER",
+    "sales_growth_7d_pct": 210.0,
+    "sales_velocity_score": 85.0,
+    "competitor_ad_longevity_days": 21,
+    "average_rating": 4.6,
+    "total_reviews_count": 890,
+    "estimated_market_demand_score": 84.0,
+    "bass_diffusion": {
+      "sales_t0": 200,
+      "sales_t1": 500,
+      "sales_t2": 1100,
+      "acceleration_d2v_dt2": 300.0,
+      "lifecycle_phase": "GROWTH"
+    },
+    "search_trends": {
+      "google_trends_score": 79,
+      "tiktok_hashtag_views": 8900000,
+      "shopee_search_index": 82
+    },
+    "suggested_retail_price_brl": 99.90,
+    "target_niches": ["Skincare", "Auto Cuidado", "Beleza Feminina"]
+  },
+  {
+    "id": "prod_trend_003",
+    "name": "Fidget Spinner Metálico Vintage com LED",
+    "category": "Brinquedos & Hobbies",
+    "trend_source": "SHOPEE_TOP_SEARCH",
+    "sales_growth_7d_pct": -45.0,
+    "sales_velocity_score": 30.0,
+    "competitor_ad_longevity_days": 180,
+    "average_rating": 4.1,
+    "total_reviews_count": 5200,
+    "estimated_market_demand_score": 25.0,
+    "bass_diffusion": {
+      "sales_t0": 1000,
+      "sales_t1": 800,
+      "sales_t2": 450,
+      "acceleration_d2v_dt2": -150.0,
+      "lifecycle_phase": "DECLINE"
+    },
+    "search_trends": {
+      "google_trends_score": 22,
+      "tiktok_hashtag_views": 400000,
+      "shopee_search_index": 28
+    },
+    "suggested_retail_price_brl": 39.90,
+    "target_niches": ["Brinquedos", "Colecionáveis"]
+  }
+]

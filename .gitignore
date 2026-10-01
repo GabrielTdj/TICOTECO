@@ -1,0 +1,48 @@
+# Ambientes Virtuais Python
+.venv/
+venv/
+ENV/
+env/
+
+# Segredos e Variáveis de Ambiente (CRÍTICO: NUNCA COMMITAR .ENV)
+.env
+.env.local
+.env.*.local
+*.env
+
+# Banco de Dados Local SQLite
+database/*.db
+database/*.sqlite
+database/*.sqlite3
+*.db
+*.sqlite
+
+# Caches e Compilações Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Dependências Node.js (Cloudflare Edge)
+cloudflare_edge/node_modules/
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.wrangler/
+
+# Arquivos de Exportação e Mídias Renderizadas
+exports/marketplace_payloads/*
+!exports/marketplace_payloads/.gitkeep
+exports/media_temp/*
+*.mp4
+*.mkv
+*.avi
+
+# Logs e Arquivos Temporários do Sistema
+logs/
+*.log
+.DS_Store
+Thumbs.db
