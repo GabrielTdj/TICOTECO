@@ -13,6 +13,7 @@ import urllib.request
 import urllib.error
 from typing import Any, Dict, List, Optional, Union
 from pydantic import BaseModel, Field, field_validator
+from core.gemini_client import GeminiLiveClient
 
 logger = logging.getLogger(__name__)
 
@@ -631,8 +632,7 @@ class CreatorScoutAgent:
         count: int = 3,
     ) -> Optional[List[CreatorProfileData]]:
         """Gera prospecção de criadores ao vivo via Gemini AI se a chave estiver configurada."""
-        gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-        if not gemini_key:
+        if not GeminiLiveClient.is_available():
             return None
 
         niches_str = ", ".join(target_niches or [category])
@@ -659,38 +659,21 @@ class CreatorScoutAgent:
             f"Retorne APENAS um array JSON puro com essas chaves."
         )
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={gemini_key}"
-        payload = {
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "responseMimeType": "application/json"
-            }
-        }
-
         try:
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=4.0) as resp:
-                resp_data = json.loads(resp.read().decode("utf-8"))
-                text = resp_data["candidates"][0]["content"]["parts"][0]["text"]
-                items = json.loads(text)
-                if isinstance(items, list) and len(items) >= count:
-                    creators = []
-                    for it in items[:count]:
-                        if not it.get("handle", "").startswith("@"):
-                            it["handle"] = f"@{it.get('handle', 'criador')}"
-                        it["platform"] = "TIKTOK"
-                        it["audience_country"] = "BR"
-                        if "sample_status" not in it:
-                            it["sample_status"] = "NOT_SENT"
-                        creators.append(CreatorProfileData(**it))
-                    if creators:
-                        logger.info(f"✨ [CreatorScout] Gemini prospectou com sucesso {len(creators)} criadores para '{product_name}'!")
-                        return creators
+            items = GeminiLiveClient.generate_json(prompt)
+            if isinstance(items, list) and len(items) >= count:
+                creators = []
+                for it in items[:count]:
+                    if not it.get("handle", "").startswith("@"):
+                        it["handle"] = f"@{it.get('handle', 'criador')}"
+                    it["platform"] = "TIKTOK"
+                    it["audience_country"] = "BR"
+                    if "sample_status" not in it:
+                        it["sample_status"] = "NOT_SENT"
+                    creators.append(CreatorProfileData(**it))
+                if creators:
+                    logger.info(f"✨ [CreatorScout] Gemini prospectou com sucesso {len(creators)} criadores para '{product_name}'!")
+                    return creators
         except Exception as e:
             logger.debug(f"[CreatorScout] Gemini scout fallback ativado: {e}")
         return None

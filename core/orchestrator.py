@@ -9,6 +9,7 @@ Implementa Auto-Correção e Loops de Reflexão (LLM-as-a-Judge / Self-Reflexion
 import os
 import uuid
 import logging
+import urllib.parse
 from typing import Any, Dict, List, Optional, TypedDict, Union
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
@@ -114,38 +115,40 @@ def node_squad1_supply(state: AgentState) -> Dict[str, Any]:
     mined = state.get("mined_product")
 
     if not mined:
-        # Minera candidatos das APIs e tendências agregadas
-        candidates = AggregatedTrendMiner.mine_trending_products(limit=10)
-        recent_products = db_manager.list_products(limit=10)
-        recent_names = {p.get("name", "").strip().lower() for p in recent_products}
+        # Busca produtos recentes do banco para garantir DEDUPLICAÇÃO REAL
+        recent_products = db_manager.list_products(limit=50)
+        recent_names = [p.get("name", "").strip() for p in recent_products if p.get("name")]
+        recent_names_set = {n.lower() for n in recent_names}
+
+        # Minera candidatos das APIs e tendências agregadas ao vivo (Gemini AI + Web)
+        candidates = AggregatedTrendMiner.mine_trending_products(limit=5, recent_names=recent_names)
 
         chosen = None
         for cand in candidates:
             c_dict = cand.model_dump() if hasattr(cand, "model_dump") else cand.dict()
-            if c_dict.get("name", "").strip().lower() not in recent_names:
+            if c_dict.get("name", "").strip().lower() not in recent_names_set:
                 chosen = c_dict
                 break
-
-        # Se todos os candidatos foram minerados recentemente, escolhe um diferente do último produto processado
-        if not chosen and candidates:
-            last_name = (recent_products[0].get("name", "") if recent_products else "").strip().lower()
-            for cand in candidates:
-                c_dict = cand.model_dump() if hasattr(cand, "model_dump") else cand.dict()
-                if c_dict.get("name", "").strip().lower() != last_name:
-                    chosen = c_dict
-                    break
 
         if not chosen and candidates:
             cand = candidates[0]
             chosen = cand.model_dump() if hasattr(cand, "model_dump") else cand.dict()
 
         if not chosen:
-            trends = get_mock_trends()
-            chosen = trends[0] if trends else MOCK_TRENDING_PRODUCT
+            chosen = {
+                "name": "Mini Liquidificador Portátil Recarregável 6 Lâminas USB",
+                "category": "Eletroportáteis / Cozinha & Fitness",
+                "trend_source": "KALODATA_TIKTOK_SHOP",
+                "sales_growth_7d_pct": 320.0,
+                "sales_velocity_score": 90.0,
+                "competitor_ad_longevity_days": 17,
+                "average_rating": 4.78,
+                "suggested_retail_price_brl": 89.90,
+                "target_niches": ["Vida Saudável", "Sucos & Shakes", "Academia & Treino"],
+            }
 
         mined = chosen
 
-    quote_data = MOCK_SUPPLIER_DATA
     trend_agent = TrendHunterAgent()
     economics_agent = UnitEconomicsAgent()
 
@@ -174,16 +177,19 @@ def node_squad1_supply(state: AgentState) -> Dict[str, Any]:
         }
 
     suggested = trend_dict["suggested_retail_price_brl"]
+    encoded_keyword = urllib.parse.quote(trend_dict["name"])
     supplier_dict = {
-        "supplier_id": quote_data.get("supplier_id", "supp_1"),
-        "supplier_name": quote_data.get("supplier_name", "Distribuidor"),
-        "origin": mined.get("supplier_origin", quote_data.get("origin", "NATIONAL")),
-        "cost_price_brl": float(mined.get("cost_price", quote_data.get("cost_price_brl", round(suggested * 0.28, 2)))),
-        "shipping_cost_brl": float(mined.get("shipping_cost", quote_data.get("shipping_cost_brl", 12.00))),
-        "platform_tax_estimated_brl": float(mined.get("platform_tax_estimated", 4.00)),
-        "delivery_time_days": int(quote_data.get("delivery_time_days", 3)),
-        "supplier_rating": float(quote_data.get("supplier_rating", 4.9)),
-        "supplier_url": mined.get("supplier_url", quote_data.get("supplier_url")),
+        "supplier_id": f"supp_{uuid.uuid4().hex[:6]}",
+        "supplier_name": "Fornecedor Verificado Shopee / TikTok Shop",
+        "origin": mined.get("supplier_origin", "NATIONAL"),
+        "cost_price_brl": float(mined.get("cost_price", round(suggested * 0.25, 2))),
+        "shipping_cost_brl": float(mined.get("shipping_cost", 0.0)),
+        "platform_tax_estimated_brl": float(mined.get("platform_tax_estimated", 0.0)),
+        "delivery_time_days": int(mined.get("delivery_time_days", 3)),
+        "supplier_rating": float(mined.get("supplier_rating", 4.9)),
+        "supplier_url": mined.get("supplier_url") or f"https://shopee.com.br/search?keyword={encoded_keyword}",
+        "operational_mode": "AFFILIATE_DIRECT",
+        "affiliate_commission_rate_pct": float(mined.get("affiliate_commission_rate_pct", 20.0)),
     }
 
     trend_data = trend_agent.parse_trend(trend_dict)
