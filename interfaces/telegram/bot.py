@@ -166,6 +166,7 @@ class TelegramApprovalBot:
         product: Dict[str, Any],
         expected_profit: float,
         expected_roi_ratio: float,
+        scripts: Optional[List[Dict[str, Any]]] = None,
     ) -> Tuple[str, Dict[str, Any]]:
         """
         Registra a solicitação na tabela `pending_approvals` e envia o alerta interativo.
@@ -176,6 +177,7 @@ class TelegramApprovalBot:
             "product": product,
             "expected_profit": expected_profit,
             "expected_roi_ratio": expected_roi_ratio,
+            "scripts": [s if isinstance(s, dict) else s.model_dump() for s in (scripts or [])],
         }
 
         # Deduplicação preventiva: verifica se já existe uma aprovação PENDING para este mesmo produto

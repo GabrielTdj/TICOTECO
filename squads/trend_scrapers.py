@@ -374,6 +374,11 @@ class AggregatedTrendMiner:
                 suggested_retail_price_brl=item["suggested_retail_price_brl"],
                 target_niches=item.get("target_niches", []),
                 bass_diffusion=bass,
+                description=item.get("description", f"Produto viral {item['name']} com alta procura e excelente aceitação."),
+                target_audience=item.get("target_audience", "Consumidores modernos e práticos"),
+                key_benefit=item.get("key_benefit", "Praticidade e economia no dia a dia"),
+                pain_point=item.get("pain_point", "Trabalho manual e perda de tempo"),
+                supplier_store_name=item.get("supplier_store_name", "Distribuidor Oficial Brasil"),
             )
             mined_items.append(trend_obj)
 
@@ -404,6 +409,11 @@ class AggregatedTrendMiner:
                     suggested_retail_price_brl=item["suggested_retail_price_brl"],
                     target_niches=item.get("target_niches", []),
                     bass_diffusion=bass,
+                    description=item.get("description", f"Produto viral {item['name']} com alta procura."),
+                    target_audience=item.get("target_audience", "Consumidores modernos e práticos"),
+                    key_benefit=item.get("key_benefit", "Praticidade e economia no dia a dia"),
+                    pain_point=item.get("pain_point", "Trabalho manual e perda de tempo"),
+                    supplier_store_name=item.get("supplier_store_name", "Distribuidor Oficial Brasil"),
                 ))
 
         return mined_items[:limit]
@@ -433,15 +443,22 @@ class AggregatedTrendMiner:
         prompt = f"""Você é o Head de Inteligência e Mineração de Produtos Virais do TikTok Shop e Shopee Brasil em 2026.
 Identifique 1 produto físico viral REAL e inovador com alta demanda de compra e margem de lucro excelente no nicho: '{chosen_niche}'.{exclusion_text}
 
-Requisitos estritos de saída em formato JSON:
+Requisitos estritos de saída em formato JSON puro:
 - "name": Nome comercial atraente em português (máx 50 caracteres)
 - "category": "{chosen_niche}"
+- "description": Breve descrição comercial persuasiva (2 frases explicando o que faz e por que viralizou)
+- "target_audience": Público-alvo específico do produto (ex: 'Gamers e profissionais de home office', 'Donos de pets que ficam sozinhos')
+- "key_benefit": Principal benefício ou transformação prática que o produto entrega
+- "pain_point": Principal dor, incômodo ou frustração do dia a dia que o produto elimina
+- "supplier_store_name": Nome de loja distribuidora crível ou fornecedor verificado no Brasil (ex: 'TechPro Distribuidora', 'LarPrático Brasil')
 - "trend_source": "KALODATA_TIKTOK_SHOP"
 - "sales_growth_7d_pct": float entre 240.0 e 490.0
 - "sales_velocity_score": float entre 86.0 e 96.0
 - "competitor_ad_longevity_days": inteiro entre 14 e 28
 - "average_rating": float entre 4.70 e 4.95
 - "suggested_retail_price_brl": float realista de venda no Brasil entre 39.90 e 169.90
+- "cost_price_brl": float de custo do fornecedor (cerca de 25% a 30% do preço de venda)
+- "affiliate_commission_rate_pct": float de comissão entre 18.0 e 28.0
 - "target_niches": lista de 3 termos de busca/nicho
 - "acceleration_d2v_dt2": float positivo entre 450.0 e 850.0
 - "lifecycle_phase": "EARLY_EXPANSION"
@@ -459,6 +476,10 @@ Requisitos estritos de saída em formato JSON:
                 acceleration_d2v_dt2=float(item.get("acceleration_d2v_dt2", 650.0)),
                 lifecycle_phase=item.get("lifecycle_phase", "EARLY_EXPANSION"),
             )
+            suggested_price = float(item.get("suggested_retail_price_brl", 79.90))
+            cost_price = float(item.get("cost_price_brl", round(suggested_price * 0.28, 2)))
+            comm_pct = float(item.get("affiliate_commission_rate_pct", 20.0))
+
             trend_obj = ProductTrendData(
                 id=f"trend_live_{uuid.uuid4().hex[:8]}",
                 name=name,
@@ -468,9 +489,15 @@ Requisitos estritos de saída em formato JSON:
                 sales_velocity_score=float(item.get("sales_velocity_score", 90.0)),
                 competitor_ad_longevity_days=int(item.get("competitor_ad_longevity_days", 19)),
                 average_rating=float(item.get("average_rating", 4.85)),
-                suggested_retail_price_brl=float(item.get("suggested_retail_price_brl", 79.90)),
+                suggested_retail_price_brl=suggested_price,
                 target_niches=item.get("target_niches", [chosen_niche]),
                 bass_diffusion=bass,
+                affiliate_commission_pct=comm_pct,
+                description=item.get("description"),
+                target_audience=item.get("target_audience"),
+                key_benefit=item.get("key_benefit"),
+                pain_point=item.get("pain_point"),
+                supplier_store_name=item.get("supplier_store_name", "Distribuidor Verificado Shopee"),
             )
             logger.info(f"🔥 [TrendMiner] PRODUTO AO VIVO MINERADO: '{trend_obj.name}' ({trend_obj.category}) - R$ {trend_obj.suggested_retail_price_brl:.2f}")
             return trend_obj

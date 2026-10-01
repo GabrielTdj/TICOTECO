@@ -40,6 +40,11 @@ class ProductTrendData(BaseModel):
     operational_mode: Optional[str] = Field(default=None, description="AFFILIATE_DIRECT (Zero-Touch) ou OWN_INVENTORY")
     affiliate_commission_pct: float = Field(default=20.0, ge=0.0, le=100.0, description="Comissão estimada do programa de afiliados (%)")
     storefront_platforms: List[str] = Field(default_factory=lambda: ["TIKTOK_SHOP", "SHOPEE"], description="Vitrines oficiais")
+    description: Optional[str] = Field(default=None, description="Descrição persuasiva do produto")
+    target_audience: Optional[str] = Field(default=None, description="Público-alvo específico do produto")
+    key_benefit: Optional[str] = Field(default=None, description="Benefício ou diferencial principal")
+    pain_point: Optional[str] = Field(default=None, description="Principal dor ou problema que o produto resolve")
+    supplier_store_name: Optional[str] = Field(default=None, description="Nome da loja oficial ou fornecedor verificado")
 
 
 class SupplierQuoteData(BaseModel):
@@ -100,6 +105,11 @@ class UnitEconomicsEvaluation(BaseModel):
     affiliate_commission_rate_pct: float = 20.0
     affiliate_net_commission_brl: float = 0.0
     affiliate_storefront_links: Dict[str, str] = Field(default_factory=dict)
+    description: Optional[str] = None
+    target_audience: Optional[str] = None
+    key_benefit: Optional[str] = None
+    pain_point: Optional[str] = None
+    supplier_store_name: Optional[str] = None
     thinking_trace: Optional[str] = None
 
 
@@ -501,6 +511,11 @@ class UnitEconomicsAgent:
                 affiliate_commission_rate_pct=round(affiliate_comm_rate, 2),
                 affiliate_net_commission_brl=round(affiliate_net_commission, 2),
                 affiliate_storefront_links=storefront_links,
+                description=getattr(trend, "description", None),
+                target_audience=getattr(trend, "target_audience", None),
+                key_benefit=getattr(trend, "key_benefit", None),
+                pain_point=getattr(trend, "pain_point", None),
+                supplier_store_name=getattr(quote, "supplier_name", getattr(trend, "supplier_store_name", None)),
                 thinking_trace=thinking,
             )
         else:
@@ -562,6 +577,11 @@ class UnitEconomicsAgent:
                 affiliate_commission_rate_pct=0.0,
                 affiliate_net_commission_brl=0.0,
                 affiliate_storefront_links={},
+                description=getattr(trend, "description", None),
+                target_audience=getattr(trend, "target_audience", None),
+                key_benefit=getattr(trend, "key_benefit", None),
+                pain_point=getattr(trend, "pain_point", None),
+                supplier_store_name=getattr(quote, "supplier_name", getattr(trend, "supplier_store_name", None)),
                 thinking_trace=thinking,
             )
 

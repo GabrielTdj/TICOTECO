@@ -136,13 +136,14 @@ class OutreachDispatcher:
         pyramid = cls.generate_hashtag_pyramid(product_name=prod_name, niche=niche)
 
         # 4. Mensagem de Pitch Personalizada (Abordagem Direta WhatsApp / Direct)
-        direct_pitch = (
-            f"Olá {first_name}! Tudo bem?\n\n"
-            f"Acompanho seu conteúdo de {niche} e adoro seus vídeos!\n\n"
-            f"Estamos com uma campanha do {prod_name}, que está super em alta nas redes com altíssima procura e excelente conversão.\n\n"
-            f"Gostaríamos de te convidar para uma parceria com envio da amostra 100% de presente e comissão atrativa por venda! Já temos os roteiros e ideias de vídeos prontos para facilitar sua gravação.\n\n"
-            f"Posso te mandar os detalhes e o link para você dar uma olhada sem compromisso?"
+        from squads.squad_affiliates import PersonalizedPitchGenerator
+        pitch_obj = PersonalizedPitchGenerator.generate_pitch(
+            creator=creator,
+            product_name=prod_name,
+            highlight_feature=selected_script.get("hook_text"),
+            custom_commission_pct=float(creator.get("affiliate_commission_rate_pct", 20.0)),
         )
+        direct_pitch = pitch_obj.full_pitch_message
 
         # 5. Cartão Completo de Briefing (Kit do Criador)
         briefing_card = (

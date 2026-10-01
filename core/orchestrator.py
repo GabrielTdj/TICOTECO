@@ -178,18 +178,22 @@ def node_squad1_supply(state: AgentState) -> Dict[str, Any]:
 
     suggested = trend_dict["suggested_retail_price_brl"]
     encoded_keyword = urllib.parse.quote(trend_dict["name"])
+    supplier_store = mined.get("supplier_store_name") or "Distribuidor Verificado Shopee Brasil"
+    comm_rate = float(mined.get("affiliate_commission_rate_pct") or mined.get("affiliate_commission_pct") or 20.0)
+    cost = float(mined.get("cost_price") or mined.get("cost_price_brl") or round(suggested * 0.28, 2))
+
     supplier_dict = {
         "supplier_id": f"supp_{uuid.uuid4().hex[:6]}",
-        "supplier_name": "Fornecedor Verificado Shopee / TikTok Shop",
+        "supplier_name": supplier_store,
         "origin": mined.get("supplier_origin", "NATIONAL"),
-        "cost_price_brl": float(mined.get("cost_price", round(suggested * 0.25, 2))),
+        "cost_price_brl": cost,
         "shipping_cost_brl": float(mined.get("shipping_cost", 0.0)),
         "platform_tax_estimated_brl": float(mined.get("platform_tax_estimated", 0.0)),
         "delivery_time_days": int(mined.get("delivery_time_days", 3)),
         "supplier_rating": float(mined.get("supplier_rating", 4.9)),
         "supplier_url": mined.get("supplier_url") or f"https://shopee.com.br/search?keyword={encoded_keyword}",
         "operational_mode": "AFFILIATE_DIRECT",
-        "affiliate_commission_rate_pct": float(mined.get("affiliate_commission_rate_pct", 20.0)),
+        "affiliate_commission_rate_pct": comm_rate,
     }
 
     trend_data = trend_agent.parse_trend(trend_dict)
@@ -203,12 +207,17 @@ def node_squad1_supply(state: AgentState) -> Dict[str, Any]:
         "id": trend_dict["id"],
         "name": evaluation.product_name,
         "category": evaluation.category,
+        "description": evaluation.description or mined.get("description"),
+        "target_audience": evaluation.target_audience or mined.get("target_audience") or "Público Geral & Consumidores Práticos",
+        "key_benefit": evaluation.key_benefit or mined.get("key_benefit"),
+        "pain_point": evaluation.pain_point or mined.get("pain_point"),
         "trend_source": evaluation.trend_source,
         "pvs_score": evaluation.pvs_score,
         "cost_price": evaluation.cost_price_brl,
         "suggested_price": evaluation.suggested_retail_price_brl,
         "net_margin_pct": evaluation.gross_margin_pct,
         "supplier_origin": evaluation.supplier_origin,
+        "supplier_name": supplier_store,
         "supplier_url": evaluation.supplier_url,
         "operational_mode": evaluation.operational_mode,
         "affiliate_commission_rate_pct": evaluation.affiliate_commission_rate_pct,
@@ -270,12 +279,16 @@ def node_squad2_media(state: AgentState) -> Dict[str, Any]:
     prod_name = prod.get("name", "Produto Viral")
     prod_id = prod.get("id", str(uuid.uuid4()))
     media_critique = state.get("media_critique")
+    target_aud = prod.get("target_audience") or "Público Geral & Consumidores Práticos"
 
     script_agent = HookAndScriptwriterAgent()
     matrix = script_agent.generate_5_hooks_matrix(
         product_name=prod_name,
         category=prod.get("category", "Utilidades"),
-        target_audience="donas de casa e pessoas práticas",
+        target_audience=target_aud,
+        description=prod.get("description"),
+        key_benefit=prod.get("key_benefit"),
+        pain_point=prod.get("pain_point"),
         critique=media_critique,
     )
 
@@ -383,11 +396,15 @@ def node_squad3_affiliates(state: AgentState) -> Dict[str, Any]:
         target_creator = qualified_creators[0]["creator"]
         roi_info = qualified_creators[0]["roi_analysis"]
         telegram_bot = TelegramApprovalBot(is_test_mode=True)
+        profit = float(roi_info.get("expected_profit_brl", 0.0))
+        roi_ratio = float(roi_info.get("expected_roi_ratio", 0.0))
+        scripts = state.get("generated_scripts", [])
         approval_id, _ = telegram_bot.request_sample_approval(
             creator=target_creator,
             product=prod,
-            expected_profit=roi_info.get("expected_profit_brl", 733.09),
-            expected_roi_ratio=roi_info.get("expected_roi_ratio", 24.44),
+            expected_profit=profit,
+            expected_roi_ratio=roi_ratio,
+            scripts=scripts,
         )
 
     return {
@@ -440,17 +457,21 @@ def node_human_approval_interrupt(state: AgentState) -> Dict[str, Any]:
     approved_creators = state.get("creators_approved_for_sample", [])
     prod = state.get("mined_product", {})
 
-    target_creator = approved_creators[0]["creator"] if approved_creators else get_mock_creators()[0]
+    target_creator = approved_creators[0]["creator"] if approved_creators else {"handle": "@criador", "followers_count": 10000, "niche": prod.get("category", "Utilidades")}
     roi_info = approved_creators[0]["roi_analysis"] if approved_creators else {}
     approval_id = state.get("pending_approval_id")
 
     if not approval_id:
         telegram_bot = TelegramApprovalBot(is_test_mode=True)
+        profit = float(roi_info.get("expected_profit_brl", 0.0))
+        roi_ratio = float(roi_info.get("expected_roi_ratio", 0.0))
+        scripts = state.get("generated_scripts", [])
         approval_id, _ = telegram_bot.request_sample_approval(
             creator=target_creator,
             product=prod,
-            expected_profit=roi_info.get("expected_profit_brl", 733.09),
-            expected_roi_ratio=roi_info.get("expected_roi_ratio", 24.44),
+            expected_profit=profit,
+            expected_roi_ratio=roi_ratio,
+            scripts=scripts,
         )
 
     # Dispara interrupção nativa do LangGraph

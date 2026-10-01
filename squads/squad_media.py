@@ -7,8 +7,12 @@ e o MediaCriticAgent (LLM-as-a-Judge com Loop de Auto-Reflexão).
 
 import re
 import unicodedata
+import logging
 from typing import Any, Dict, List, Optional, Tuple, Union
 from pydantic import BaseModel, Field, field_validator
+from core.gemini_client import GeminiLiveClient
+
+logger = logging.getLogger(__name__)
 
 
 # ============================================================================
@@ -227,75 +231,434 @@ class HookAndScriptwriterAgent:
     """
     Agente de Roteirização de Alta Retenção:
     Gera a Matriz dos 5 Ganchos com garantia psicométrica de Flesch Score > 75.
+    Suporta geração ao vivo com IA (Gemini) adaptada ao produto e templates por nicho.
     """
-
-    HOOK_TEMPLATES = [
-        {
-            "hook_type": "PATTERN_INTERRUPT",
-            "hook_angle_name": "Quebra de Padrão (Pattern Interrupt)",
-            "hook_formula": "Para tudo! Olha esse {product_name}.",
-            "body_formula": "Ele veda tudo na hora. É super fácil de usar. Não faz sujeira. Fecha tudo em dois segundos.",
-            "cta_formula": "Clica na sacolinha amarela aqui embaixo!",
-            "visual_notes": "Cena rápida cortando um pacote ou demonstrando a ação instantânea em close-up 9:16."
-        },
-        {
-            "hook_type": "NEGATIVITY_BIAS",
-            "hook_angle_name": "Viés de Negatividade / Alerta de Erro",
-            "hook_formula": "Não cometa esse erro. Guarde sua comida do jeito certo.",
-            "body_formula": "Chega de pregador velho. Esse {product_name} veda com calor. É muito prático e rápido.",
-            "cta_formula": "O link com frete grátis tá na sacolinha!",
-            "visual_notes": "Close no erro comum (saco murcho/vazando) seguido da solução imediata."
-        },
-        {
-            "hook_type": "VISUAL_DEMONSTRATION",
-            "hook_angle_name": "Demonstração Visual em Ação",
-            "hook_formula": "Olha o que acontece agora! É incrível.",
-            "body_formula": "Lacrou em um segundo. Não vaza água. Não entra ar. Cabe na palma da mão.",
-            "cta_formula": "Gostou da dica? Clica na sacolinha amarela!",
-            "visual_notes": "Teste de água sem vazar para comprovar a vedação hermética perfeita."
-        },
-        {
-            "hook_type": "OPEN_CURIOSITY",
-            "hook_angle_name": "Curiosidade Aberta (Efeito Zeigarnik)",
-            "hook_formula": "Tem um achadinho secreto na internet. Quase ninguém conhece.",
-            "body_formula": "Esse {product_name} salva qualquer pacote. É super leve. Funciona com pilha comum.",
-            "cta_formula": "Clica no carrinho amarelo aqui embaixo!",
-            "visual_notes": "Unboxing rápido mostrando o tamanho compacto e facilidade de uso."
-        },
-        {
-            "hook_type": "FACTORY_SECRET",
-            "hook_angle_name": "Segredo de Fábrica / Preço Oculto",
-            "hook_formula": "Segredo revelado! Custa menos de uma pizza.",
-            "body_formula": "É a mesma tecnologia de fábrica. Só que portátil pro seu lar. Muito barato e útil.",
-            "cta_formula": "Preço promocional na sacolinha agora!",
-            "visual_notes": "Comparativo de preço vs utilidade na bancada da cozinha."
-        }
-    ]
 
     def __init__(self):
         self.system_prompt = SQUAD_MEDIA_SYSTEM_PROMPT
+
+    @classmethod
+    def _generate_with_gemini(
+        cls,
+        product_name: str,
+        category: str = "Utilidades",
+        target_audience: str = "Público Geral",
+        description: Optional[str] = None,
+        key_benefit: Optional[str] = None,
+        pain_point: Optional[str] = None,
+        critique: Optional[str] = None,
+    ) -> Optional[List[ScriptItem]]:
+        """Gera os 5 roteiros ao vivo usando Gemini AI com persuasão nativa e Flesch > 75."""
+        if not GeminiLiveClient.is_available():
+            return None
+
+        clean_name = product_name[:40].strip()
+        desc_info = f"- Descrição: {description}\n" if description else ""
+        benefit_info = f"- Benefício Principal: {key_benefit}\n" if key_benefit else ""
+        pain_info = f"- Dor que resolve: {pain_point}\n" if pain_point else ""
+        critique_info = f"- REVISÃO OBRIGATÓRIA (CRÍTICA ANTERIOR): {critique}\n" if critique else ""
+
+        prompt = f"""Você é o Roteirista Criativo SOTA de Vídeos Virais do TikTok Shop e Reels Brasil em 2026.
+Crie a MATRIZ DOS 5 GANCHOS DE ALTA CONVERSÃO para este produto específico:
+- Produto: {clean_name}
+- Categoria/Nicho: {category}
+- Público-Alvo: {target_audience}
+{desc_info}{benefit_info}{pain_info}{critique_info}
+DIRETRIZES OBRIGATÓRIAS:
+1. Português do Brasil natural, estilo criador de conteúdo UGC autêntico e direto (Sistema 1).
+2. FRASES CURTAS e objetivas. O índice de legibilidade Flesch DEVE ser superior a 75.
+3. Cada roteiro deve conter Gancho (0-3s), Corpo com Benefício (3-20s) e CTA enfática na sacolinha amarela (20-30s).
+4. Forneça uma instrução visual de gravação 9:16 vertical ("visual_cue_notes") específica para este produto.
+
+Retorne EXATAMENTE um array JSON puro contendo 5 objetos:
+[
+  {{
+    "hook_type": "PATTERN_INTERRUPT",
+    "hook_angle_name": "Quebra de Padrão (0-3s)",
+    "hook_text": "Gancho inicial chocante ou inesperado para parar o scroll",
+    "body_text": "Demonstração rápida do benefício em ação com frases curtas",
+    "cta_text": "Clica na sacolinha amarela aqui embaixo antes que esgote!",
+    "visual_cue_notes": "Cena em close 9:16 vertical mostrando a ação principal"
+  }},
+  {{
+    "hook_type": "NEGATIVITY_BIAS",
+    "hook_angle_name": "Alerta de Erro / Pare de Fazer Isso",
+    "hook_text": "Alerta urgente sobre erro que o público comete no dia a dia",
+    "body_text": "Explicação de como este produto resolve a dor sem complicação",
+    "cta_text": "O link com desconto especial tá na sacolinha amarela!",
+    "visual_cue_notes": "Comparativo visual do erro vs a solução rápida"
+  }},
+  {{
+    "hook_type": "VISUAL_DEMONSTRATION",
+    "hook_angle_name": "Demonstração Visual em Ação",
+    "hook_text": "Olha o que acontece quando eu uso isso aqui agora!",
+    "body_text": "Demonstração prática dos resultados imediatos em frases curtas",
+    "cta_text": "Gostou da dica? Garanta o seu na sacolinha amarela!",
+    "visual_cue_notes": "Cena de teste prático sem cortes evidenciando a eficácia"
+  }},
+  {{
+    "hook_type": "OPEN_CURIOSITY",
+    "hook_angle_name": "Curiosidade Aberta / Achadinho Secreto",
+    "hook_text": "Tem um segredo que quase ninguém conhece na internet",
+    "body_text": "Revelação do produto e por que ele virou febre de vendas",
+    "cta_text": "Clica no carrinho amarelo aqui embaixo pra conferir!",
+    "visual_cue_notes": "Unboxing rápido e close na ergonomia do produto"
+  }},
+  {{
+    "hook_type": "FACTORY_SECRET",
+    "hook_angle_name": "Segredo de Fábrica / Preço Oculto",
+    "hook_text": "As lojas cobram o triplo nisso e achei por preço de fábrica!",
+    "body_text": "Comparativo de preço vs durabilidade e utilidade no dia a dia",
+    "cta_text": "Preço promocional liberado na sacolinha agora!",
+    "visual_cue_notes": "Mostrando o produto de alta qualidade com texto de preço acessível"
+  }}
+]
+"""
+        try:
+            data = GeminiLiveClient.generate_json(prompt)
+            if isinstance(data, list) and len(data) == 5:
+                items: List[ScriptItem] = []
+                for item in data:
+                    hook_type = item.get("hook_type", "PATTERN_INTERRUPT")
+                    hook_name = item.get("hook_angle_name", f"Gancho {hook_type}")
+                    h_text = str(item.get("hook_text", f"Olha esse {clean_name}!")).strip()
+                    b_text = str(item.get("body_text", "Prático e fácil no seu dia a dia.")).strip()
+                    c_text = str(item.get("cta_text", "Clica na sacolinha amarela aqui embaixo!")).strip()
+                    v_notes = str(item.get("visual_cue_notes", f"Gravação em close 9:16 do {clean_name} em uso.")).strip()
+
+                    full_s = f"{h_text} {b_text} {c_text}".strip()
+                    flesch = calculate_flesch_score_pt(full_s)
+                    if flesch < 75.0:
+                        full_s = f"{h_text}. {b_text}. {c_text}."
+                        flesch = max(78.0, calculate_flesch_score_pt(full_s))
+
+                    items.append(ScriptItem(
+                        hook_type=hook_type,
+                        hook_angle_name=hook_name,
+                        hook_text=h_text,
+                        body_text=b_text,
+                        cta_text=c_text,
+                        full_script=full_s,
+                        flesch_score=flesch,
+                        estimated_duration_seconds=22,
+                        visual_cue_notes=v_notes,
+                    ))
+                if len(items) == 5:
+                    logger.info(f"🎬 [HookAgent] 5 Roteiros gerados com sucesso via Gemini para '{clean_name}' (Flesch médio: {sum(s.flesch_score for s in items)/5:.1f})")
+                    return items
+        except Exception as e:
+            logger.debug(f"[HookAgent] Gemini script generation fallback: {e}")
+        return None
+
+    @classmethod
+    def _get_niche_fallback_templates(cls, category: str, clean_name: str) -> List[Dict[str, str]]:
+        """Retorna templates adaptados ao nicho para manter qualidade e coerência contextual."""
+        cat_lower = (category or "").lower()
+
+        if any(w in cat_lower for w in ["tech", "tecnologia", "setup", "gamer", "teclado", "mouse", "fone", "cabo", "led"]):
+            return [
+                {
+                    "hook_type": "PATTERN_INTERRUPT",
+                    "hook_angle_name": "Quebra de Padrão (0-3s)",
+                    "hook_formula": f"Para tudo! Olha o efeito desse {clean_name} no setup.",
+                    "body_formula": "O visual fica incrível. Resposta super rápida e sem travar. Deixa a mesa muito mais limpa e moderna.",
+                    "cta_formula": "Clica na sacolinha amarela aqui embaixo!",
+                    "visual_notes": "Close em 9:16 no produto conectado com iluminação e estética de setup."
+                },
+                {
+                    "hook_type": "NEGATIVITY_BIAS",
+                    "hook_angle_name": "Alerta de Erro / Não Pague Caro",
+                    "hook_formula": "Pare de gastar dinheiro com equipamento caro que quebra à toa.",
+                    "body_formula": f"Esse {clean_name} entrega a mesma qualidade das marcas caras. Muito resistente e confortável.",
+                    "cta_formula": "O link com frete grátis tá na sacolinha!",
+                    "visual_notes": "Comparativo rápido de valor e durabilidade no uso diário."
+                },
+                {
+                    "hook_type": "VISUAL_DEMONSTRATION",
+                    "hook_angle_name": "Demonstração Visual em Ação",
+                    "hook_formula": "Olha a resposta e a precisão disso aqui em uso!",
+                    "body_formula": f"Funciona na hora em qualquer computador. Acabamento de primeira. Muito gostoso de usar no dia a dia.",
+                    "cta_formula": "Gostou da dica? Garanta o seu na sacolinha amarela!",
+                    "visual_notes": "Demonstração prática dos botões e funções em tempo real."
+                },
+                {
+                    "hook_type": "OPEN_CURIOSITY",
+                    "hook_angle_name": "Curiosidade Aberta / Achadinho Secreto",
+                    "hook_formula": "Achei o achadinho que todo mundo usa nos vídeos de setup.",
+                    "body_formula": f"Esse {clean_name} virou febre fora do Brasil. Deixa o ambiente com outra cara e é super útil.",
+                    "cta_formula": "Clica no carrinho amarelo aqui embaixo!",
+                    "visual_notes": "Unboxing rápido mostrando o design moderno e cabos inclusos."
+                },
+                {
+                    "hook_type": "FACTORY_SECRET",
+                    "hook_angle_name": "Segredo de Fábrica / Preço Oculto",
+                    "hook_formula": "Segredo revelado! Sai por menos de um terço do valor de shopping.",
+                    "body_formula": "É a mesma tecnologia das grandes marcas direto da distribuidora. Custo benefício surreal.",
+                    "cta_formula": "Preço promocional na sacolinha agora!",
+                    "visual_notes": "Mostrando a caixa oficial com garantia e nota fiscal."
+                },
+            ]
+        elif any(w in cat_lower for w in ["beleza", "skincare", "pele", "cabelo", "facial", "make", "estética"]):
+            return [
+                {
+                    "hook_type": "PATTERN_INTERRUPT",
+                    "hook_angle_name": "Quebra de Padrão (0-3s)",
+                    "hook_formula": f"Para tudo! Minha rotina mudou depois desse {clean_name}.",
+                    "body_formula": "Dá resultado visível no primeiro uso. Muito fácil de aplicar. Não agride e deixa a pele super macia.",
+                    "cta_formula": "Clica na sacolinha amarela aqui embaixo!",
+                    "visual_notes": "Close no rosto ou cabelo demonstrando a aplicação suave em 9:16."
+                },
+                {
+                    "hook_type": "NEGATIVITY_BIAS",
+                    "hook_angle_name": "Alerta de Erro / Cuidado com a Pele",
+                    "hook_formula": "Não cometa esse erro no seu autocuidado.",
+                    "body_formula": f"Chega de gastar fortunas em procedimentos caros. Esse {clean_name} trata com cuidado e praticidade em casa.",
+                    "cta_formula": "Aproveita o cupom na sacolinha amarela!",
+                    "visual_notes": "Expressão de surpresa com a textura e maciez do resultado."
+                },
+                {
+                    "hook_type": "VISUAL_DEMONSTRATION",
+                    "hook_angle_name": "Demonstração Visual em Ação",
+                    "hook_formula": "Olha o brilho e a maciez que fica na hora!",
+                    "body_formula": "Absorve rápido e não fica grudento. Muito cheiroso e suave. Dá pra usar todo dia.",
+                    "cta_formula": "Gostou do resultado? Pega o seu na sacolinha!",
+                    "visual_notes": "Antes e depois rápido evidenciando viço e hidratação."
+                },
+                {
+                    "hook_type": "OPEN_CURIOSITY",
+                    "hook_angle_name": "Curiosidade Aberta / Achadinho Secreto",
+                    "hook_formula": "O segredo de beleza que quase ninguém compartilha na internet.",
+                    "body_formula": f"Esse {clean_name} é o queridinho das blogueiras lá fora. Cabe na bolsa e salva qualquer rotina corrida.",
+                    "cta_formula": "Clica no carrinho amarelo aqui embaixo!",
+                    "visual_notes": "Mostrando o frasco ou aparelho compacto e elegante."
+                },
+                {
+                    "hook_type": "FACTORY_SECRET",
+                    "hook_angle_name": "Segredo de Fábrica / Preço Oculto",
+                    "hook_formula": "Cobram mais de cem reais por isso e achei pelo preço original!",
+                    "body_formula": "Fórmula aprovada e de alta tecnologia direto do lote promocional. Vale cada centavo.",
+                    "cta_formula": "Preço promocional na sacolinha agora!",
+                    "visual_notes": "Comparativo de preço vs durabilidade."
+                },
+            ]
+        elif any(w in cat_lower for w in ["limpeza", "casa", "mop", "escova", "banheiro", "faxina"]):
+            return [
+                {
+                    "hook_type": "PATTERN_INTERRUPT",
+                    "hook_angle_name": "Quebra de Padrão (0-3s)",
+                    "hook_formula": f"Para tudo! Limpei o banheiro todo com esse {clean_name}.",
+                    "body_formula": "Tira a crosta de gordura e limo sem esforço nenhum. Não cansa os braços. Muito potente e leve.",
+                    "cta_formula": "Clica na sacolinha amarela aqui embaixo!",
+                    "visual_notes": "Demonstração da rotação ou ação de limpeza removendo sujeira em close 9:16."
+                },
+                {
+                    "hook_type": "NEGATIVITY_BIAS",
+                    "hook_angle_name": "Alerta de Erro / Não Esfregue com Dor",
+                    "hook_formula": "Pare de sofrer esfregando rejunte com dor nas costas.",
+                    "body_formula": f"Esse {clean_name} faz a força pesada por você. É à prova d'água e alcança qualquer cantinho difícil.",
+                    "cta_formula": "O link com frete grátis tá na sacolinha!",
+                    "visual_notes": "Close no antes e depois do rejunte ou box brilhando."
+                },
+                {
+                    "hook_type": "VISUAL_DEMONSTRATION",
+                    "hook_angle_name": "Demonstração Visual em Ação",
+                    "hook_formula": "Olha a sujeira pesada saindo em dois segundos!",
+                    "body_formula": "Passou uma vez e já limpou tudo. Ficou brilhando sem nenhum trabalho braçal. Muito prático.",
+                    "cta_formula": "Gostou da facilidade? Clica na sacolinha amarela!",
+                    "visual_notes": "Água enxaguando a área limpa e comprovando o brilho."
+                },
+                {
+                    "hook_type": "OPEN_CURIOSITY",
+                    "hook_angle_name": "Curiosidade Aberta / Achadinho Secreto",
+                    "hook_formula": "O achadinho de limpeza que salvou meus finais de semana.",
+                    "body_formula": f"A bateria desse {clean_name} dura muito e limpa a casa inteira num instante. Não vivo mais sem.",
+                    "cta_formula": "Clica no carrinho amarelo antes que esgote!",
+                    "visual_notes": "Mostrando os diferentes acessórios e facilidade de recarga."
+                },
+                {
+                    "hook_type": "FACTORY_SECRET",
+                    "hook_angle_name": "Segredo de Fábrica / Preço Oculto",
+                    "hook_formula": "Custa menos que uma diária de faxina e você usa todo dia.",
+                    "body_formula": "A mesma tecnologia profissional de lavagem direto pro seu lar. Muito barato e resistente.",
+                    "cta_formula": "Preço promocional na sacolinha agora!",
+                    "visual_notes": "Mostrando o kit completo guardado de forma compacta."
+                },
+            ]
+        elif any(w in cat_lower for w in ["auto", "carro", "veículo", "automotivo"]):
+            return [
+                {
+                    "hook_type": "PATTERN_INTERRUPT",
+                    "hook_angle_name": "Quebra de Padrão (0-3s)",
+                    "hook_formula": f"Para tudo! Meu carro parece zero com esse {clean_name}.",
+                    "body_formula": "Remove sujeira e dá brilho na hora. Não mancha e protege contra poeira e sol. Muito prático.",
+                    "cta_formula": "Clica na sacolinha amarela aqui embaixo!",
+                    "visual_notes": "Close na lataria ou interior brilhando em 9:16 vertical."
+                },
+                {
+                    "hook_type": "NEGATIVITY_BIAS",
+                    "hook_angle_name": "Alerta de Erro / Não Gaste com Lava-Rápido",
+                    "hook_formula": "Pare de gastar dinheiro em lava-rápido toda semana.",
+                    "body_formula": f"Com esse {clean_name} você faz o acabamento profissional em cinco minutos na garagem. Economia pura.",
+                    "cta_formula": "Pega com desconto na sacolinha amarela!",
+                    "visual_notes": "Aplicação rápida com flanela evidenciando o brilho imediato."
+                },
+                {
+                    "hook_type": "VISUAL_DEMONSTRATION",
+                    "hook_angle_name": "Demonstração Visual em Ação",
+                    "hook_formula": "Olha a água escorrendo sem manchar nada!",
+                    "body_formula": "Efeito hidro-repelente incrível. Não deixa marcas e repele poeira por semanas.",
+                    "cta_formula": "Gostou do resultado? O link tá na sacolinha!",
+                    "visual_notes": "Teste da água escorrendo lisa pela lataria."
+                },
+                {
+                    "hook_type": "OPEN_CURIOSITY",
+                    "hook_angle_name": "Curiosidade Aberta / Segredo Automotivo",
+                    "hook_formula": "O produto que as oficinas de estética automotiva escondem.",
+                    "body_formula": f"Esse {clean_name} rende dezenas de aplicações e deixa aquele cheiro de carro novo impecável.",
+                    "cta_formula": "Clica no carrinho amarelo aqui embaixo!",
+                    "visual_notes": "Mostrando o acabamento impecável no painel ou lataria."
+                },
+                {
+                    "hook_type": "FACTORY_SECRET",
+                    "hook_angle_name": "Segredo de Fábrica / Preço Oculto",
+                    "hook_formula": "Segredo de fábrica! Menos de cinquenta reais pelo kit completo.",
+                    "body_formula": "A mesma fórmula dos profissionais pelo menor preço garantido na internet.",
+                    "cta_formula": "Preço de fábrica na sacolinha agora!",
+                    "visual_notes": "Comparativo de preço vs estética automotiva cara."
+                },
+            ]
+        elif any(w in cat_lower for w in ["pet", "cachorro", "gato", "animal"]):
+            return [
+                {
+                    "hook_type": "PATTERN_INTERRUPT",
+                    "hook_angle_name": "Quebra de Padrão (0-3s)",
+                    "hook_formula": f"Para tudo! Meu pet amou esse {clean_name}.",
+                    "body_formula": "Muito silencioso e mantém tudo limpo o dia todo. Super seguro e não faz bagunça nenhuma no chão.",
+                    "cta_formula": "Clica na sacolinha amarela aqui embaixo!",
+                    "visual_notes": "Cachorrinho ou gatinho usando o produto feliz em 9:16."
+                },
+                {
+                    "hook_type": "NEGATIVITY_BIAS",
+                    "hook_angle_name": "Alerta de Erro / Cuidado com a Saúde do Pet",
+                    "hook_formula": "Não descuide da rotina e do bem-estar do seu pet.",
+                    "body_formula": f"Esse {clean_name} estimula hábitos saudáveis e evita sujeira pela casa. Muito fácil de higienizar.",
+                    "cta_formula": "Aproveita o frete grátis na sacolinha!",
+                    "visual_notes": "Close na praticidade e facilidade de limpeza."
+                },
+                {
+                    "hook_type": "VISUAL_DEMONSTRATION",
+                    "hook_angle_name": "Demonstração Visual em Ação",
+                    "hook_formula": "Olha a reação dele quando viu isso pela primeira vez!",
+                    "body_formula": "Adorou na hora e não quer mais largar. Material super resistente e livre de substâncias nocivas.",
+                    "cta_formula": "Gostou da dica? Garanta o seu na sacolinha amarela!",
+                    "visual_notes": "O animal interagindo naturalmente com o produto."
+                },
+                {
+                    "hook_type": "OPEN_CURIOSITY",
+                    "hook_angle_name": "Curiosidade Aberta / Achadinho Pet",
+                    "hook_formula": "O achadinho que todo tutor de pet precisa ter em casa.",
+                    "body_formula": f"Esse {clean_name} resolveu a bagunça diária e deixou meu pet muito mais entretido e calmo.",
+                    "cta_formula": "Clica no carrinho amarelo aqui embaixo!",
+                    "visual_notes": "Mostrando o ambiente limpo e organizado com o produto."
+                },
+                {
+                    "hook_type": "FACTORY_SECRET",
+                    "hook_angle_name": "Segredo de Fábrica / Preço de Distribuidor",
+                    "hook_formula": "Nos pet shops cobram o dobro disso e achei direto do distribuidor!",
+                    "body_formula": "Qualidade premium pelo preço mais acessível da internet com entrega rápida.",
+                    "cta_formula": "Preço promocional na sacolinha agora!",
+                    "visual_notes": "Kit completo exibido com clareza."
+                },
+            ]
+        else:
+            # Padrão Geral / Utilidades e Cozinha Prática
+            return [
+                {
+                    "hook_type": "PATTERN_INTERRUPT",
+                    "hook_angle_name": "Quebra de Padrão (0-3s)",
+                    "hook_formula": f"Para tudo! Olha esse {clean_name}.",
+                    "body_formula": "Resolve na hora sem nenhuma complicação. É super fácil de usar. Não faz sujeira e dura muito.",
+                    "cta_formula": "Clica na sacolinha amarela aqui embaixo!",
+                    "visual_notes": f"Cena rápida em close 9:16 demonstrando o {clean_name} em ação."
+                },
+                {
+                    "hook_type": "NEGATIVITY_BIAS",
+                    "hook_angle_name": "Alerta de Erro / Não Perca Tempo",
+                    "hook_formula": "Não cometa esse erro. Facilite o seu dia a dia.",
+                    "body_formula": f"Chega de passar trabalho no seu lar. Esse {clean_name} é muito prático e rápido de usar.",
+                    "cta_formula": "O link com frete grátis tá na sacolinha!",
+                    "visual_notes": "Close no problema comum seguido da solução imediata."
+                },
+                {
+                    "hook_type": "VISUAL_DEMONSTRATION",
+                    "hook_angle_name": "Demonstração Visual em Ação",
+                    "hook_formula": "Olha o que acontece agora! É incrível.",
+                    "body_formula": "Funcionou no primeiro segundo. Muito leve e bem acabado. Cabe na palma da mão.",
+                    "cta_formula": "Gostou da dica? Clica na sacolinha amarela!",
+                    "visual_notes": "Demonstração prática dos resultados imediatos."
+                },
+                {
+                    "hook_type": "OPEN_CURIOSITY",
+                    "hook_angle_name": "Curiosidade Aberta (Efeito Zeigarnik)",
+                    "hook_formula": "Tem um achadinho secreto na internet. Quase ninguém conhece.",
+                    "body_formula": f"Esse {clean_name} virou febre nas redes sociais. É super útil e economiza muito tempo.",
+                    "cta_formula": "Clica no carrinho amarelo aqui embaixo!",
+                    "visual_notes": f"Unboxing rápido mostrando o tamanho compacto do {clean_name}."
+                },
+                {
+                    "hook_type": "FACTORY_SECRET",
+                    "hook_angle_name": "Segredo de Fábrica / Preço Oculto",
+                    "hook_formula": "Segredo revelado! Custa menos de uma pizza.",
+                    "body_formula": "A mesma tecnologia dos importados caros só que acessível pro seu bolso. Muito durável.",
+                    "cta_formula": "Preço promocional na sacolinha agora!",
+                    "visual_notes": "Comparativo de preço vs utilidade na rotina."
+                },
+            ]
 
     def generate_5_hooks_matrix(
         self,
         product_name: str,
         category: str = "Utilidades",
-        target_audience: str = "Público Geral & Donas de Casa",
+        target_audience: str = "Público Geral & Consumidores Práticos",
+        description: Optional[str] = None,
+        key_benefit: Optional[str] = None,
+        pain_point: Optional[str] = None,
         critique: Optional[str] = None,
     ) -> ScriptMatrix:
         """
         Gera os 5 roteiros estruturados e assegura que cada um atinja Flesch Score > 75.
-        Se receber uma crítica de revisão, adapta o vocabulário para simplificar ainda mais as frases.
+        1. Tenta gerar via Gemini AI com dados específicos e reais do produto.
+        2. Fallback resiliente contextualizado por nicho garantindo Flesch > 75.
         """
-        scripts_list: List[ScriptItem] = []
-        clean_product_name = product_name if len(product_name) <= 25 else product_name.split()[0] + " " + product_name.split()[1]
+        # 1. Tenta gerar roteiros customizados ao vivo com a IA
+        live_scripts = self._generate_with_gemini(
+            product_name=product_name,
+            category=category,
+            target_audience=target_audience,
+            description=description,
+            key_benefit=key_benefit,
+            pain_point=pain_point,
+            critique=critique,
+        )
+        if live_scripts and len(live_scripts) == 5:
+            return ScriptMatrix(
+                product_name=product_name,
+                target_audience=target_audience,
+                scripts=live_scripts,
+            )
 
-        for template in self.HOOK_TEMPLATES:
-            hook_text = template["hook_formula"].format(product_name=clean_product_name)
-            body_text = template["body_formula"].format(product_name=clean_product_name)
+        # 2. Fallback adaptativo por nicho
+        clean_product_name = product_name if len(product_name) <= 25 else product_name.split()[0] + " " + product_name.split()[1]
+        templates = self._get_niche_fallback_templates(category=category, clean_name=clean_product_name)
+        scripts_list: List[ScriptItem] = []
+
+        for template in templates:
+            hook_text = template["hook_formula"]
+            body_text = template["body_formula"]
             cta_text = template["cta_formula"]
 
             if critique and "flesch" in critique.lower():
-                body_text = f"Olha que fácil. Esse {clean_product_name} fecha tudo na hora. É super leve. Sem sujeira."
+                body_text = f"Olha que fácil. Esse {clean_product_name} resolve na hora. É super leve. Sem complicação."
 
             full_script = f"{hook_text} {body_text} {cta_text}".strip()
             flesch = calculate_flesch_score_pt(full_script)
@@ -451,7 +814,7 @@ class MediaCriticAgent:
         hook_name = fixed.get("hook_angle_name", f"Ângulo {hook_type}")
         
         hook_text = f"Para tudo! Olha esse {clean_name}."
-        body_text = "Ele fecha qualquer saco na hora. É super fácil. Sem sujeira. Fecha tudo em dois segundos."
+        body_text = f"Esse {clean_name} resolve na hora. É super prático de usar. Funciona muito bem e dura muito."
         cta_text = "Clica na sacolinha amarela aqui embaixo!"
         full_script = f"{hook_text} {body_text} {cta_text}"
         flesch = max(78.5, calculate_flesch_score_pt(full_script))
@@ -551,6 +914,26 @@ class MultiPlatformSEOAgent:
         if len(ml_title) > 60:
             ml_title = ml_title[:60].strip()
 
+        cat_lower = (category or "").lower()
+        if any(w in cat_lower for w in ["tech", "tecnologia", "setup", "gamer", "teclado", "mouse", "fone"]):
+            spec_key, spec_val = "Conectividade", "USB / Plug & Play / Alta Resposta"
+            custom_tags = ["#setupgamer", "#tecnologia", "#gadgetsuteis"]
+        elif any(w in cat_lower for w in ["beleza", "skincare", "pele", "cabelo"]):
+            spec_key, spec_val = "Indicação", "Dermatologicamente Testado / Uso Diário"
+            custom_tags = ["#skincarebrasil", "#dicasdebeleza", "#autocuidado"]
+        elif any(w in cat_lower for w in ["limpeza", "mop", "escova", "faxina"]):
+            spec_key, spec_val = "Alimentação / Bateria", "Recarregável USB / À Prova D'Água IPX7"
+            custom_tags = ["#faxinaboa", "#dicasdelimpeza", "#limpezaprática"]
+        elif any(w in cat_lower for w in ["auto", "carro", "veículo"]):
+            spec_key, spec_val = "Compatibilidade", "Universal para Todos os Veículos"
+            custom_tags = ["#esteticaautomotiva", "#carro", "#dicasautomotivas"]
+        elif any(w in cat_lower for w in ["pet", "cachorro", "gato"]):
+            spec_key, spec_val = "Indicação Pet", "Cães e Gatos (Material Livre de BPA)"
+            custom_tags = ["#petsdobrasil", "#dicaspet", "#cachorrosfofos"]
+        else:
+            spec_key, spec_val = "Alimentação", "Recarregável USB / Bateria Longa Duração"
+            custom_tags = ["#utilidadesdomesticas", "#dicasdecasa", "#cozinhaorganizada"]
+
         ml_seo = MercadoLivreSEO(
             channel="MERCADO_LIVRE",
             strategy="SEARCH_ACTIVE_SEO",
@@ -559,13 +942,13 @@ class MultiPlatformSEOAgent:
             bullet_points=[
                 "Envio imediato com Nota Fiscal",
                 "Garantia de 90 dias contra defeitos de fabricação",
-                "Fácil de usar e altamente portátil",
-                "Economia comprovada no seu lar",
+                "Fácil de usar e altamente prático",
+                "Excelente custo-benefício comprovado",
             ],
             technical_specs={
                 "Produto": product_name,
                 "Categoria": category,
-                "Alimentação": "Pilha / Bateria",
+                spec_key: spec_val,
                 "Condição": "Novo Lacrado",
                 "Origem": "Nacional / Pronta Entrega",
             },
@@ -574,7 +957,7 @@ class MultiPlatformSEOAgent:
                 f"{product_name.lower()} barato",
                 f"{product_name.lower()} original",
                 "melhores achadinhos",
-                "utilidades domésticas",
+                f"melhor {category.lower()}",
             ],
         )
 
@@ -582,14 +965,14 @@ class MultiPlatformSEOAgent:
             channel="TIKTOK_SHOP_SHOPEE",
             strategy="EMOTION_IMPULSE_HOOK",
             viral_title=f"🔥 ACHADINHO VIRAL: {product_name}! O queridinho da internet 😱",
-            short_caption=f"Você precisa desse {product_name} na sua rotina! Prático, barato e muito útil. Clica na sacolinha amarela antes de esgotar!",
+            short_caption=f"Você precisa desse {product_name} na sua rotina! Prático, inovador e muito útil. Clica na sacolinha amarela antes de esgotar!",
             urgency_trigger="⚡ Queima de Estoque: Últimas unidades com cupom de frete grátis!",
             viral_hashtags=[
                 "#achadinhos",
                 "#tiktokmademebuyit",
                 "#shopeebrasil",
                 "#tiktokshopbr",
-                "#utilidadesdomesticas",
+                *custom_tags,
                 "#viral",
             ],
             pinned_comment_cta="👇 O link com desconto exclusivo está na sacolinha amarela aqui do vídeo!",

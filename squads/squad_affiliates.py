@@ -302,16 +302,67 @@ class PersonalizedPitchGenerator:
     ) -> OutreachPitch:
         """Gera o pacote de pitch de abordagem fria personalizado."""
         if isinstance(creator, dict):
-            c = CreatorProfileData(**creator)
+            c_handle = creator.get("handle", "@criador")
+            c_name = creator.get("creator_name") or c_handle.lstrip("@")
+            c_niche = creator.get("niche", "Geral")
+            c_followers = int(creator.get("followers_count", 0))
         else:
-            c = creator
+            c_handle = creator.handle
+            c_name = creator.creator_name or creator.handle.lstrip("@")
+            c_niche = creator.niche
+            c_followers = int(creator.followers_count)
 
-        first_name = c.creator_name.split()[0] if c.creator_name else c.handle.lstrip("@")
-        feature_text = highlight_feature or "praticidade no dia a dia e estética incrível"
+        first_name = c_name.split()[0].capitalize() if c_name else c_handle.lstrip("@").capitalize()
+        feature_text = highlight_feature or "praticidade no dia a dia e alta demanda"
 
+        # 1. Tenta gerar abordagem hiper-personalizada com Gemini AI
+        if GeminiLiveClient.is_available():
+            prompt = f"""Você é o Head de Parcerias e Influencer Marketing do TikTok Shop e Shopee Brasil em 2026.
+Escreva uma mensagem de abordagem direta (Direct do Instagram/TikTok) fria, altamente simpática, persuasiva e personalizada.
+- Destinatário: {c_handle} ({first_name})
+- Nicho do Criador: {c_niche} ({c_followers:,} seguidores)
+- Produto: {product_name}
+- Destaque/Benefício: {feature_text}
+- Comissão Oferecida: {custom_commission_pct:.0f}% sobre as vendas
+- Oferta: Envio de amostra física 100% de presente, sem custo de frete, com roteiros de vídeo já prontos.
+
+Regras:
+1. Tom autêntico, jovem e respeitoso de parceria profissional (nada de spam corporativo).
+2. Elogie genuinamente o estilo dos vídeos do nicho dele.
+3. Mostre o potencial de faturamento que a audiência dele tem com esse produto viral.
+4. Call-to-action leve: pedir apenas o CEP para despachar a amostra 100% de presente.
+
+Retorne em formato JSON:
+{{
+  "subject_or_hook": "Título ou frase de abertura chamativa",
+  "personalized_compliment": "Elogio autêntico",
+  "value_proposition": "Proposta de valor do presente e do produto",
+  "commission_offer": "Oferta clara da comissão",
+  "call_to_action": "Chamada para ação suave",
+  "full_pitch_message": "Texto completo da mensagem pronto para enviar"
+}}
+"""
+            try:
+                res = GeminiLiveClient.generate_json(prompt)
+                if isinstance(res, dict) and "full_pitch_message" in res and res.get("full_pitch_message"):
+                    return OutreachPitch(
+                        creator_handle=c_handle,
+                        creator_name=c_name,
+                        product_name=product_name,
+                        subject_or_hook=res.get("subject_or_hook", f"Parceria Especial para você, {first_name}! 🎁"),
+                        personalized_compliment=res.get("personalized_compliment", "Acompanho seus conteúdos e acho incrível a sua conexão com a audiência!"),
+                        value_proposition=res.get("value_proposition", f"Queremos te presentear com o novo {product_name} 100% grátis (100% de presente com frete pago por nós)."),
+                        commission_offer=res.get("commission_offer", f"Comissão exclusiva de {custom_commission_pct:.0f}% em todas as vendas pelo seu link."),
+                        call_to_action=res.get("call_to_action", "Se curtir a ideia, me responde com seu CEP que envio hoje mesmo!"),
+                        full_pitch_message=res["full_pitch_message"],
+                    )
+            except Exception as e:
+                logger.debug(f"[PitchGenerator] Gemini pitch fallback: {e}")
+
+        # 2. Fallback estruturado
         subject = f"Presente especial para você, {first_name}! 🎁 ({product_name})"
-        compliment = f"Acompanho seus vídeos sobre {c.niche} e amo como seu conteúdo é autêntico e gera valor de verdade para sua audiência."
-        value_prop = f"Queremos te presentear com o nosso novo {product_name} sem custo algum (100% grátis com frete pago por nós) para você testar na sua rotina."
+        compliment = f"Acompanho seus vídeos sobre {c_niche} e amo como seu conteúdo é autêntico e gera valor de verdade para sua audiência."
+        value_prop = f"Queremos te presentear com o nosso novo {product_name} 100% grátis (100% de presente com frete totalmente pago por nós) para você testar na sua rotina."
         commission = f"Além disso, liberamos uma comissão exclusiva de {custom_commission_pct:.0f}% em todas as vendas atribuídas ao seu link/sacolinha."
         cta = "Se fizer sentido para você, só me responde aqui com seu CEP para eu despachar seu kit ainda hoje!"
 
@@ -324,8 +375,8 @@ class PersonalizedPitchGenerator:
         )
 
         return OutreachPitch(
-            creator_handle=c.handle,
-            creator_name=c.creator_name,
+            creator_handle=c_handle,
+            creator_name=c_name,
             product_name=product_name,
             subject_or_hook=subject,
             personalized_compliment=compliment,

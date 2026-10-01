@@ -9,6 +9,7 @@ import sys
 import json
 import logging
 import asyncio
+import urllib.parse
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -121,6 +122,11 @@ def format_executive_telegram_card(
     suggested_price = float(prod.get("suggested_price", 79.90))
     margin_pct = float(prod.get("net_margin_pct", 20.0))
     commission_brl = (suggested_price * margin_pct / 100.0)
+    supplier_store = prod.get("supplier_name") or prod.get("supplier_store_name", "Loja Oficial Shopee")
+    description = prod.get("description", "")
+    target_audience = prod.get("target_audience", "")
+    key_benefit = prod.get("key_benefit", "")
+    supplier_url = prod.get("supplier_url") or f"https://shopee.com.br/search?keyword={urllib.parse.quote_plus(name)}"
 
     header = f"🚀 *NOVA OPORTUNIDADE IDENTIFICADA*"
     if slot_label:
@@ -130,6 +136,16 @@ def format_executive_telegram_card(
         f"{header}\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
         f"📦 *PRODUTO:* {name}\n"
+    )
+    if description:
+        msg += f"📝 *O que é:* _{description}_\n"
+    if target_audience:
+        msg += f"🎯 *Público-Alvo:* {target_audience}\n"
+    if key_benefit:
+        msg += f"⭐ *Diferencial:* {key_benefit}\n"
+
+    msg += (
+        f"🏬 *Fornecedor:* `{supplier_store}`\n"
         f"💰 *Preço de Venda:* R$ {suggested_price:.2f}\n"
         f"💎 *Sua Comissão / Lucro:* *{margin_pct:.1f}%* (R$ {commission_brl:.2f} líquidos/venda)\n"
         f"🔥 *Potencial de Venda:* `ALTO` (Score {pvs:.1f}/100)\n\n"
@@ -138,7 +154,7 @@ def format_executive_telegram_card(
     )
 
     hook_names = {
-        "PATTERN_INTERRUPT": "1. Quebra de Padrão (Chama atenção nos 3s)",
+        "PATTERN_INTERRUPT": "1. Quebra de Padrão (3s)",
         "NEGATIVITY_BIAS": "2. Alerta de Erro (\"Não faça isso!\")",
         "VISUAL_DEMONSTRATION": "3. Demonstração Rápida em Uso",
         "OPEN_CURIOSITY": "4. Curiosidade (\"Achadinho Secreto\")",
@@ -148,8 +164,9 @@ def format_executive_telegram_card(
     for idx, s in enumerate(scripts[:5], 1):
         raw_type = s.get("hook_type", "GANCHO")
         label = hook_names.get(raw_type, f"{idx}. Ângulo Criativo")
-        preview = s.get("hook_text", "")[:40]
-        msg += f"• *{label}*\n  _\"{preview}...\"_\n"
+        hook_text = s.get("hook_text", "")
+        preview = hook_text[:85] + "..." if len(hook_text) > 85 else hook_text
+        msg += f"• *{label}*\n  _\"{preview}\"_\n"
 
     msg += f"\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
     msg += f"🤝 *INFLUENCIADORES SELECIONADOS:*\n"
@@ -178,6 +195,10 @@ def format_executive_telegram_card(
             ],
             [
                 InlineKeyboardButton("💬 MENSAGEM P/ INFLUENCER", callback_data=f"pitch:{app_id}"),
+                InlineKeyboardButton("🎬 VER ROTEIROS", callback_data=f"scripts:{app_id}"),
+            ],
+            [
+                InlineKeyboardButton("🛍️ ABRIR NA SHOPEE", url=supplier_url),
             ]
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -460,6 +481,10 @@ async def command_pending(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         dup_notice = f"\n📦 *Itens acumulados deste produto:* `{len(items)}`" if len(items) > 1 else ""
         card_text = f"{msg}{dup_notice}"
 
+        prod_name = prod.get("name", "Produto Viral")
+        supplier_url = prod.get("supplier_url") or f"https://shopee.com.br/search?keyword={urllib.parse.quote_plus(prod_name)}"
+        primary_id = all_ids[0]
+
         keyboard = [
             [
                 InlineKeyboardButton(
@@ -470,6 +495,13 @@ async def command_pending(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     f"❌ REJEITAR ({len(items)})" if len(items) > 1 else "❌ REJEITAR",
                     callback_data=f"reject_sample:{ids_str}"
                 ),
+            ],
+            [
+                InlineKeyboardButton("💬 MENSAGEM P/ INFLUENCER", callback_data=f"pitch:{primary_id}"),
+                InlineKeyboardButton("🎬 VER ROTEIROS", callback_data=f"scripts:{primary_id}"),
+            ],
+            [
+                InlineKeyboardButton("🛍️ ABRIR NA SHOPEE", url=supplier_url),
             ]
         ]
         if msg_target:
@@ -684,6 +716,83 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
             f"🚀 *Próximo Passo:* Abra o Instagram ou TikTok, pesquise pelo perfil `{creator.get('handle', '@criador')}` e cole no Direct dele!"
         )
         await query.message.reply_text(pitch_msg, parse_mode="Markdown")
+        return
+
+    # Ação de exibir os 5 roteiros completos de alta retenção
+    if action == "scripts":
+        approval = db_manager.get_pending_approval(approval_ids[0]) if approval_ids else None
+        scripts = []
+        prod_name = "Produto Viral"
+        prod = {}
+        if approval:
+            payload = approval.get("payload", {})
+            if isinstance(payload, str):
+                import json
+                try:
+                    payload = json.loads(payload)
+                except Exception:
+                    payload = {}
+            prod = payload.get("product", {})
+            prod_name = prod.get("name", "Produto Viral")
+            scripts = payload.get("scripts", [])
+
+        if not scripts:
+            from squads.squad_media import HookAndScriptwriterAgent
+            writer = HookAndScriptwriterAgent()
+            matrix = writer.generate_script_matrix(
+                product_name=prod_name,
+                target_audience=prod.get("target_audience", "Público Geral & Consumidores Práticos"),
+                description=prod.get("description", ""),
+                key_benefit=prod.get("key_benefit", ""),
+                pain_point=prod.get("pain_point", ""),
+            )
+            scripts = [s.model_dump() for s in matrix.scripts]
+
+        hook_labels = {
+            "PATTERN_INTERRUPT": "1. Quebra de Padrão (Chama atenção nos 3s)",
+            "NEGATIVITY_BIAS": "2. Alerta de Erro (\"Não faça isso!\")",
+            "VISUAL_DEMONSTRATION": "3. Demonstração Rápida em Uso",
+            "OPEN_CURIOSITY": "4. Curiosidade (\"Achadinho Secreto\")",
+            "FACTORY_SECRET": "5. Segredo de Fábrica (\"Preço Oculto\")",
+        }
+
+        scripts_text = (
+            f"🎬 *ROTEIROS COMPLETOS REMIXADOS (9:16)*\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"📦 *Produto:* *{prod_name}*\n"
+            f"📐 *Matriz dos 5 Ganchos | Flesch > 75*\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        )
+
+        for idx, s in enumerate(scripts[:5], 1):
+            h_type = s.get("hook_type", "GANCHO")
+            label = hook_labels.get(h_type, f"{idx}. Ângulo Criativo")
+            flesch = s.get("flesch_score", 80.0)
+            hook_text = s.get("hook_text", "")
+            body_text = s.get("body_text", "")
+            cta_text = s.get("cta_text", "")
+            visual = s.get("visual_cue_notes", "Câmera dinâmica mostrando o produto em ação.")
+
+            scripts_text += (
+                f"🎯 *{label}*\n"
+                f"📊 _Legibilidade Flesch: {flesch:.1f}_\n\n"
+                f"🪝 *Gancho (0-3s):*\n_{hook_text}_\n\n"
+                f"🗣️ *Corpo (3-20s):*\n{body_text}\n\n"
+                f"🛒 *CTA (20-30s):*\n*{cta_text}*\n\n"
+                f"🎥 *Instrução Visual:*\n`{visual}`\n\n"
+                f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            )
+
+        if len(scripts_text) <= 4000:
+            await query.message.reply_text(scripts_text, parse_mode="Markdown")
+        else:
+            mid = scripts_text.rfind("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n", 0, 3800)
+            if mid > 100:
+                await query.message.reply_text(scripts_text[:mid], parse_mode="Markdown")
+                await query.message.reply_text(scripts_text[mid:], parse_mode="Markdown")
+            else:
+                await query.message.reply_text(scripts_text[:3800], parse_mode="Markdown")
+                await query.message.reply_text(scripts_text[3800:], parse_mode="Markdown")
         return
 
     if action in ("approve_sample", "approve_price", "approve_general"):
