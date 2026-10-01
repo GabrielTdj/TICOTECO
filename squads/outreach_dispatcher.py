@@ -135,14 +135,13 @@ class OutreachDispatcher:
         # 3. Gera Pirâmide de Hashtags
         pyramid = cls.generate_hashtag_pyramid(product_name=prod_name, niche=niche)
 
-        # 4. Mensagem de Pitch Personalizada (Abordagem Direta WhatsApp / DM)
+        # 4. Mensagem de Pitch Personalizada (Abordagem Direta WhatsApp / Direct)
         direct_pitch = (
-            f"Olá {first_name}! Tudo bem? ✨\n\n"
-            f"Acompanhamos seu conteúdo sobre *{niche}* e adoramos sua autenticidade! "
-            f"Estamos lançando o *{prod_name}* no Brasil e acreditamos que sua audiência vai amar.\n\n"
-            f"🎁 *Queremos te enviar uma unidade 100% de presente (sem nenhum custo de frete).* "
-            f"Você testa o produto, compartilha sua opinião sincera com seus seguidores e ganha comissão em cada venda!\n\n"
-            f"Podemos enviar sua amostra esta semana? Qual o melhor endereço para envio?"
+            f"Olá {first_name}! Tudo bem?\n\n"
+            f"Acompanho seu conteúdo de {niche} e adoro seus vídeos!\n\n"
+            f"Estamos com uma campanha do {prod_name}, que está super em alta nas redes com altíssima procura e excelente conversão.\n\n"
+            f"Gostaríamos de te convidar para uma parceria com envio da amostra 100% de presente e comissão atrativa por venda! Já temos os roteiros e ideias de vídeos prontos para facilitar sua gravação.\n\n"
+            f"Posso te mandar os detalhes e o link para você dar uma olhada sem compromisso?"
         )
 
         # 5. Cartão Completo de Briefing (Kit do Criador)

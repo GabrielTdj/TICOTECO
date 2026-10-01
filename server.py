@@ -170,6 +170,9 @@ def format_executive_telegram_card(
             [
                 InlineKeyboardButton("✅ APROVAR DISPARO", callback_data=f"approve_sample:{app_id}"),
                 InlineKeyboardButton("❌ REJEITAR", callback_data=f"reject_sample:{app_id}"),
+            ],
+            [
+                InlineKeyboardButton("💬 MENSAGEM P/ INFLUENCER", callback_data=f"pitch:{app_id}"),
             ]
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -283,6 +286,8 @@ async def command_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         f"↳ *Aprovações Pendentes:* Mostra os produtos e criadores aguardando autorização (agrupados sem duplicatas).\n\n"
         f"🧹 `/clear`\n"
         f"↳ *Limpar Fila:* Arquiva todas as pendências e testes acumulados de uma só vez para manter sua caixa de mensagens limpa.\n\n"
+        f"💬 `/pitch`\n"
+        f"↳ *Mensagem p/ Influencer:* Gera a copy pronta para você copiar com 1 toque e colar no Direct do criador.\n\n"
         f"📊 `/status`\n"
         f"↳ *Saúde & Recursos:* Monitora consumo diário de requisições grátis da IA e produtos minerados.\n\n"
         f"❓ `/help`\n"
@@ -301,6 +306,7 @@ async def command_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             InlineKeyboardButton("📊 Status (/status)", callback_data="open_status"),
         ],
         [
+            InlineKeyboardButton("💬 Mensagem Influencer (/pitch)", callback_data="open_pitch"),
             InlineKeyboardButton("🧹 Limpar Fila (/clear)", callback_data="open_clear"),
         ],
     ]
@@ -540,6 +546,43 @@ async def command_run(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             await msg_target.reply_text(f"❌ *Erro na execução:* `{str(e)}`", parse_mode="Markdown")
 
 
+async def command_pitch(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Gera uma mensagem pronta para copiar com 1 toque e enviar no Direct do influenciador."""
+    msg_target = update.effective_message
+
+    # Busca da fila pendente ou último produto minerado
+    pending_list = db_manager.list_pending_approvals(status="PENDING")
+    if pending_list:
+        payload = pending_list[-1].get("payload", {})
+        if isinstance(payload, str):
+            import json
+            try:
+                payload = json.loads(payload)
+            except Exception:
+                payload = {}
+        prod = payload.get("product", {})
+        creator = payload.get("creator", {})
+    else:
+        prods = db_manager.list_products(limit=1)
+        prod = prods[0] if prods else {"name": "Produto Viral", "category": "Utilidades"}
+        creator = {"handle": "@criador", "niche": prod.get("category", "Utilidades")}
+
+    from squads.outreach_dispatcher import OutreachDispatcher
+    pkg = OutreachDispatcher.create_creator_package(creator=creator, product=prod)
+
+    pitch_msg = (
+        f"💬 *MENSAGEM PRONTA P/ COPIAR E ENVIAR AO INFLUENCIADOR*\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        f"👤 *Criador Alvo:* `{creator.get('handle', '@criador')}`\n"
+        f"📦 *Produto:* *{prod.get('name', 'Produto Viral')}*\n\n"
+        f"👇 _(Toque na caixa cinza abaixo para copiar direto no seu celular):_\n\n"
+        f"```text\n{pkg.direct_message_pitch}\n```\n\n"
+        f"🚀 *Como Usar:* Cole no Direct do Instagram ou TikTok do criador. Quando ele responder, passe o seu link de afiliado da Shopee/TikTok Shop!"
+    )
+    if msg_target:
+        await msg_target.reply_text(pitch_msg, parse_mode="Markdown")
+
+
 # ==============================================================================
 # HANDLER DE CALLBACKS (CLIQUES NOS BOTÕES)
 # ==============================================================================
@@ -563,6 +606,9 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
         return
     if data == "open_clear":
         await command_clear(update, context)
+        return
+    if data == "open_pitch":
+        await command_pitch(update, context)
         return
 
     # Botão de Ligar/Desligar Piloto Automático
@@ -592,6 +638,39 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
 
     action, ids_blob = data.split(":", 1)
     approval_ids = [i.strip() for i in ids_blob.split(",") if i.strip()]
+
+    # Ação de exibir a mensagem do Influenciador para copiar
+    if action == "pitch":
+        approval = db_manager.get_pending_approval(approval_ids[0]) if approval_ids else None
+        if approval:
+            payload = approval.get("payload", {})
+            if isinstance(payload, str):
+                import json
+                try:
+                    payload = json.loads(payload)
+                except Exception:
+                    payload = {}
+            prod = payload.get("product", {})
+            creator = payload.get("creator", {})
+        else:
+            prods = db_manager.list_products(limit=1)
+            prod = prods[0] if prods else {"name": "Produto Viral", "category": "Utilidades"}
+            creator = {"handle": "@criador", "niche": prod.get("category", "Utilidades")}
+
+        from squads.outreach_dispatcher import OutreachDispatcher
+        pkg = OutreachDispatcher.create_creator_package(creator=creator, product=prod)
+
+        pitch_msg = (
+            f"💬 *MENSAGEM PRONTA P/ COPIAR E ENVIAR AO INFLUENCIADOR*\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"👤 *Criador Alvo:* `{creator.get('handle', '@criador')}`\n"
+            f"📦 *Produto:* *{prod.get('name', 'Produto Viral')}*\n\n"
+            f"👇 _(Toque na caixa cinza abaixo para copiar direto no seu celular):_\n\n"
+            f"```text\n{pkg.direct_message_pitch}\n```\n\n"
+            f"🚀 *Próximo Passo:* Abra o Instagram ou TikTok, pesquise pelo perfil `{creator.get('handle', '@criador')}` e cole no Direct dele!"
+        )
+        await query.message.reply_text(pitch_msg, parse_mode="Markdown")
+        return
 
     if action in ("approve_sample", "approve_price", "approve_general"):
         decision = "APPROVED"
@@ -664,6 +743,7 @@ async def post_init_hook(app: Application) -> None:
     try:
         commands = [
             BotCommand("run", "🚀 Minerar produto e remixar vídeos agora"),
+            BotCommand("pitch", "💬 Mensagem pronta p/ influenciador"),
             BotCommand("autopilot", "🤖 Piloto Automático e horários de pico"),
             BotCommand("pending", "📋 Ver aprovações pendentes"),
             BotCommand("clear", "🧹 Limpar aprovações antigas"),
@@ -704,6 +784,7 @@ def start_telegram_server():
     app.add_handler(CommandHandler("autopilot", command_autopilot))
     app.add_handler(CommandHandler("pending", command_pending))
     app.add_handler(CommandHandler("clear", command_clear))
+    app.add_handler(CommandHandler("pitch", command_pitch))
     app.add_handler(CommandHandler("run", command_run))
 
     # Handler de cliques nos botões
