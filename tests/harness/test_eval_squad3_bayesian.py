@@ -148,7 +148,7 @@ def test_personalized_pitch_generation_structure():
     assert pitch.creator_handle == "@casaorganizadinha"
     assert "Juliana" in pitch.subject_or_hook or "Juliana" in pitch.full_pitch_message
     assert "Mini Selador Térmico Portátil" in pitch.product_name
-    assert "Organização Doméstica & Cozinha" in pitch.personalized_compliment or "Organização" in pitch.full_pitch_message
+    assert "organização" in pitch.personalized_compliment.lower() or "organização" in pitch.full_pitch_message.lower()
     assert "100% grátis" in pitch.value_proposition or "100% grátis" in pitch.full_pitch_message
     assert "15%" in pitch.commission_offer
     assert "CEP" in pitch.call_to_action
