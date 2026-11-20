@@ -166,3 +166,55 @@ def test_pending_approvals_lifecycle(test_db):
     # Verifica que não está mais na lista de pendentes
     pending_list_after = test_db.list_pending_approvals(status="PENDING")
     assert not any(a["id"] == approval_id for a in pending_list_after)
+
+
+def test_published_items_crud(test_db):
+    """Testa criação, recuperação e listagem de itens publicados na tabela published_items."""
+    item_payload = {
+        "item_id": "MLB999888777",
+        "platform": "MERCADO_LIVRE",
+        "product_id": "prod_selador_001",
+        "title": "Mini Selador Portátil",
+        "payload": {"price": 59.90, "title": "Mini Selador Portátil"},
+        "response": {"id": "MLB999888777", "status": "active"},
+        "status": "ACTIVE",
+    }
+
+    # Salva item
+    saved_id = test_db.save_published_item(item_payload)
+    assert saved_id == "MLB999888777"
+
+    # Recupera por item_id
+    item = test_db.get_published_item("MLB999888777")
+    assert item is not None
+    assert item["item_id"] == "MLB999888777"
+    assert item["platform"] == "MERCADO_LIVRE"
+    assert item["status"] == "ACTIVE"
+    assert isinstance(item["payload"], dict)
+    assert item["payload"]["price"] == 59.90
+
+    # Lista por plataforma
+    ml_items = test_db.get_published_items(platform="MERCADO_LIVRE")
+    assert any(i["item_id"] == "MLB999888777" for i in ml_items)
+
+
+def test_logs_crud(test_db):
+    """Testa inserção e recuperação de logs estruturados na tabela logs para diagnóstico."""
+    log_entry = {
+        "level": "ERROR",
+        "source": "MERCADO_LIVRE_PUBLISHER",
+        "message": "Falha 400: Categoria inválida para o produto",
+        "details": {"error_code": "MLB_CAT_400", "attempt": 1},
+    }
+
+    log_id = test_db.save_log(log_entry)
+    assert log_id is not None
+
+    logs = test_db.get_logs(level="ERROR", source="MERCADO_LIVRE_PUBLISHER")
+    assert len(logs) >= 1
+    target = next((l for l in logs if l["id"] == log_id), None)
+    assert target is not None
+    assert target["level"] == "ERROR"
+    assert target["source"] == "MERCADO_LIVRE_PUBLISHER"
+    assert "Categoria inválida" in target["message"]
+

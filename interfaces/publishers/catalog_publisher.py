@@ -7,6 +7,7 @@ de cada marketplace, permitindo exportação de rascunhos em JSON e publicação
 import os
 import json
 import logging
+import requests
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
@@ -189,6 +190,115 @@ class CatalogPublisher:
 
         logger.info(f"💾 [CatalogPublisher] 3 payloads exportados para: {output_dir}")
         return saved_files
+
+    @classmethod
+    def publish_item_to_mercado_livre(
+        cls,
+        payload: Dict[str, Any],
+        access_token: str,
+        db: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """Dispara a publicação de anúncio via API REST oficial do Mercado Livre."""
+        return publish_item_to_mercado_livre(payload=payload, access_token=access_token, db=db)
+
+
+def publish_item_to_mercado_livre(
+    payload: Dict[str, Any],
+    access_token: str,
+    db: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """
+    Publica um item no Mercado Livre via API oficial (POST https://api.mercadolibre.com/items).
+    Em caso de sucesso (HTTP 201), armazena o item_id gerado (ex: MLB123456789) no SQLite (tabela published_items).
+    Em caso de erro (ex: falta de dados fiscais ou categoria inválida), registra o erro da API na tabela logs.
+    """
+    from database.db import db_manager
+
+    active_db = db or db_manager
+    url = "https://api.mercadolibre.com/items"
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+
+    try:
+        response = requests.post(url, json=payload, headers=headers, timeout=15.0)
+        try:
+            resp_data = response.json()
+        except Exception:
+            resp_data = {"raw_text": response.text}
+
+        if response.status_code == 201:
+            item_id = resp_data.get("id")
+            title = payload.get("title", "")
+            product_id = payload.get("product_id") or resp_data.get("id")
+
+            # Armazena o item publicado no banco de dados local
+            try:
+                active_db.save_published_item({
+                    "item_id": item_id,
+                    "platform": "MERCADO_LIVRE",
+                    "product_id": str(product_id) if product_id else None,
+                    "title": title,
+                    "payload": payload,
+                    "response": resp_data,
+                    "status": "ACTIVE",
+                })
+            except Exception as dbe:
+                logger.error(f"[CatalogPublisher] Falha ao persistir item_id {item_id} no banco: {dbe}")
+
+            logger.info(f"✅ [CatalogPublisher] Anúncio publicado com sucesso no Mercado Livre: {item_id}")
+            return {
+                "success": True,
+                "item_id": item_id,
+                "status_code": 201,
+                "response": resp_data,
+            }
+        else:
+            error_message = resp_data.get("message") or resp_data.get("error") or f"HTTP {response.status_code}"
+            error_details = json.dumps(resp_data, ensure_ascii=False)
+            logger.error(
+                f"❌ [CatalogPublisher] Erro da API do Mercado Livre ({response.status_code}): {error_message}"
+            )
+
+            # Registra o erro na tabela de logs para o usuário corrigir no painel
+            try:
+                active_db.save_log({
+                    "level": "ERROR",
+                    "source": "MERCADO_LIVRE_PUBLISHER",
+                    "message": f"Erro {response.status_code} ao publicar item '{payload.get('title', '')}': {error_message}",
+                    "details": error_details,
+                })
+            except Exception as dbe:
+                logger.error(f"[CatalogPublisher] Falha ao registrar log de erro no banco: {dbe}")
+
+            return {
+                "success": False,
+                "status_code": response.status_code,
+                "error": error_message,
+                "details": resp_data,
+            }
+
+    except Exception as exc:
+        err_msg = str(exc)
+        logger.error(f"❌ [CatalogPublisher] Falha de conexão com a API do Mercado Livre: {err_msg}")
+        try:
+            active_db.save_log({
+                "level": "ERROR",
+                "source": "MERCADO_LIVRE_PUBLISHER",
+                "message": f"Falha de conexão de rede ao publicar item: {err_msg}",
+                "details": json.dumps({"exception": err_msg, "payload": payload}, ensure_ascii=False),
+            })
+        except Exception as dbe:
+            logger.error(f"[CatalogPublisher] Falha ao registrar log no banco: {dbe}")
+
+        return {
+            "success": False,
+            "status_code": 0,
+            "error": err_msg,
+            "details": {"exception": err_msg},
+        }
 
 
 # Instância global singleton

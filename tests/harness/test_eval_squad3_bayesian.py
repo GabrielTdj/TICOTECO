@@ -4,14 +4,18 @@ Validação determinística do cálculo do Valor Esperado E[Lucro], Trava de Seg
 geração de pitches personalizados e avaliação do pool de criadores mockados.
 """
 
+import json
 import pytest
+from unittest.mock import patch, MagicMock
 from squads.squad_affiliates import (
     CreatorProfileData,
     BayesianROIAnalysis,
     PersonalizedPitchGenerator,
     CreatorScoutAgent,
     BayesianOutreachAgent,
+    TikTokScraperApiClient,
     calculate_bayesian_expected_profit,
+    AffiliateRiskCriticAgent,
 )
 from tests.harness.mock_data import get_mock_creators, MOCK_CREATOR_PROFILE
 
@@ -239,3 +243,184 @@ def test_creator_scout_dynamic_discovery_by_niche():
         assert isinstance(c, CreatorProfileData)
         assert c.handle.startswith("@")
         assert c.followers_count >= 10000
+
+
+def test_search_creators_by_niche_with_mock_rapidapi():
+    """Valida a busca real por nicho consumindo posts da API do TikTok via RapidAPI e extraindo métricas reais."""
+    mock_posts = [
+        {
+            "author": {
+                "unique_id": "achadinhos_da_carol",
+                "nickname": "Carol Achados",
+                "follower_count": 65000,
+                "sec_uid": "sec_uid_carol_123",
+            },
+            "statistics": {
+                "play_count": 82000,
+                "digg_count": 6400,
+                "comment_count": 310,
+            },
+        },
+        {
+            "author": {
+                "unique_id": "achadinhos_da_carol",
+                "nickname": "Carol Achados",
+                "follower_count": 65000,
+                "sec_uid": "sec_uid_carol_123",
+            },
+            "statistics": {
+                "play_count": 94000,
+                "digg_count": 7100,
+                "comment_count": 420,
+            },
+        },
+        {
+            "author": {
+                "unique_id": "dicas_de_casa_br",
+                "nickname": "Lucas Dicas de Casa",
+                "follower_count": 42000,
+                "sec_uid": "sec_uid_lucas_456",
+            },
+            "statistics": {
+                "play_count": 45000,
+                "digg_count": 3200,
+                "comment_count": 180,
+            },
+        },
+    ]
+
+    with patch.object(TikTokScraperApiClient, "get_hashtag_posts", return_value=mock_posts):
+        creators = CreatorScoutAgent.search_creators_by_niche(
+            hashtag="#achadinhos",
+            limit=2,
+            sample_cost_brl=30.0,
+            net_margin_pct=0.57,
+            unit_price_brl=79.90,
+        )
+
+    assert len(creators) == 2
+
+    # Verifica Carol Achados
+    carol = next((c for c in creators if "carol" in c.handle), None)
+    assert carol is not None
+    assert carol.followers_count == 65000
+    assert carol.average_video_views == 88000  # Média de (82000 + 94000) / 2
+    assert carol.estimated_gmv_brl > 1000.0
+    assert carol.viral_probability_p_viral >= 0.15
+    assert carol.post_probability_p_post >= 0.65
+
+    # Valida se as métricas reais alimentam o ROI Bayesiano respeitando a trava E[Lucro] >= 3x Custo
+    roi = calculate_bayesian_expected_profit(
+        post_probability_p_post=carol.post_probability_p_post,
+        viral_probability_p_viral=carol.viral_probability_p_viral,
+        estimated_gmv_brl=carol.estimated_gmv_brl,
+        net_margin_pct=carol.net_margin_pct,
+        sample_cost_brl=carol.sample_cost_brl,
+        min_roi_multiplier=3.0,
+        creator_handle=carol.handle,
+    )
+    assert roi.qualified_for_sample is True
+    assert roi.expected_profit_brl >= 3.0 * carol.sample_cost_brl
+
+
+def test_tiktok_scraper_missing_api_key_logs_error():
+    """Valida que sem RAPIDAPI_KEY configurada, o cliente emite log claro de erro e retorna lista vazia."""
+    with patch.object(TikTokScraperApiClient, "get_api_key", return_value=None):
+        posts = TikTokScraperApiClient.get_hashtag_posts("achadinhos")
+        assert posts == []
+
+
+def test_ghost_creator_zero_views_fails_qualification():
+    """Valida que criadores inativos/sem views (ghost creators) não qualificam para envio de amostras físicas."""
+    mock_ghost = [
+        {
+            "author": {
+                "unique_id": "ghost_creator_inactive",
+                "nickname": "Ghost Creator",
+                "follower_count": 0,
+                "sec_uid": "ghost_sec_123",
+            },
+            "statistics": {
+                "play_count": 0,
+                "digg_count": 0,
+                "comment_count": 0,
+            },
+        }
+    ]
+
+    with patch.object(TikTokScraperApiClient, "get_hashtag_posts", return_value=mock_ghost), \
+         patch.object(TikTokScraperApiClient, "get_creator_recent_videos", return_value=[]):
+        creators = CreatorScoutAgent.search_creators_by_niche(
+            hashtag="#achadinhos",
+            limit=1,
+            sample_cost_brl=30.0,
+            net_margin_pct=0.57,
+            unit_price_brl=79.90,
+        )
+
+    assert len(creators) == 1
+    ghost = creators[0]
+    assert ghost.average_video_views == 0
+    assert ghost.followers_count == 0
+    assert ghost.estimated_gmv_brl == 1.0
+    assert ghost.viral_probability_p_viral == 0.15
+    assert ghost.post_probability_p_post == 0.65
+
+    # Validação rigorosa do ROI Bayesiano
+    roi = calculate_bayesian_expected_profit(
+        post_probability_p_post=ghost.post_probability_p_post,
+        viral_probability_p_viral=ghost.viral_probability_p_viral,
+        estimated_gmv_brl=ghost.estimated_gmv_brl,
+        net_margin_pct=ghost.net_margin_pct,
+        sample_cost_brl=ghost.sample_cost_brl,
+        min_roi_multiplier=3.0,
+        creator_handle=ghost.handle,
+    )
+    assert roi.qualified_for_sample is False
+    assert roi.expected_profit_brl < 0.0
+    assert "abaixo da trava de segurança financeira" in roi.rejection_reason
+
+
+def test_tiktok_scraper_direct_list_payload_parsing():
+    """Valida que payloads com 'data' como lista direta são extraídos sem AttributeError."""
+    mock_payload = {"data": [{"id": "post_item_999", "desc": "achadinho top"}]}
+    raw_json = json.dumps(mock_payload).encode("utf-8")
+
+    with patch.dict("os.environ", {"RAPIDAPI_KEY": "test_key"}), patch("urllib.request.urlopen") as mock_urlopen:
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = raw_json
+        mock_urlopen.return_value.__enter__.return_value = mock_resp
+
+        hashtag_posts = TikTokScraperApiClient.get_hashtag_posts("achadinhos")
+        assert len(hashtag_posts) == 1
+        assert hashtag_posts[0]["id"] == "post_item_999"
+
+        creator_posts = TikTokScraperApiClient.get_creator_recent_videos("some_user_sec_uid")
+        assert len(creator_posts) == 1
+        assert creator_posts[0]["id"] == "post_item_999"
+
+
+def test_affiliate_risk_critic_rejects_empty_or_zero_cost_payload():
+    """Valida que AffiliateRiskCriticAgent rejeita payloads vazios, nulos ou sem custo de amostra."""
+    critic = AffiliateRiskCriticAgent(min_roi_multiplier=3.0)
+
+    # 1. Payload de dicionário vazio {}
+    eval_empty = critic.evaluate_creator_risk({})
+    assert eval_empty.financial_pass is False
+    assert eval_empty.verdict == "REJECTED_FINANCIAL_RISK"
+    assert eval_empty.can_proceed_to_telegram_interrupt is False
+    assert eval_empty.block_reason is not None
+
+    # 2. Custo da amostra zerado (sample_cost_brl = 0.0)
+    eval_zero_cost = critic.evaluate_creator_risk({"sample_cost_brl": 0.0, "expected_profit_brl": 150.0})
+    assert eval_zero_cost.financial_pass is False
+    assert eval_zero_cost.verdict == "REJECTED_FINANCIAL_RISK"
+    assert eval_zero_cost.can_proceed_to_telegram_interrupt is False
+
+    # 3. Payload malformado / None
+    eval_none = critic.evaluate_creator_risk(None)
+    assert eval_none.financial_pass is False
+    assert eval_none.verdict == "REJECTED_FINANCIAL_RISK"
+    assert eval_none.can_proceed_to_telegram_interrupt is False
+
+

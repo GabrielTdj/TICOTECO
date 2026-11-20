@@ -222,6 +222,27 @@ class DatabaseManager:
             created_at TEXT DEFAULT (datetime('now')),
             resolved_at TEXT
         );
+
+        CREATE TABLE IF NOT EXISTS published_items (
+            id TEXT PRIMARY KEY,
+            item_id TEXT NOT NULL UNIQUE,
+            platform TEXT NOT NULL DEFAULT 'MERCADO_LIVRE',
+            product_id TEXT,
+            title TEXT,
+            payload TEXT,
+            response TEXT,
+            status TEXT DEFAULT 'ACTIVE',
+            created_at TEXT DEFAULT (datetime('now'))
+        );
+
+        CREATE TABLE IF NOT EXISTS logs (
+            id TEXT PRIMARY KEY,
+            level TEXT NOT NULL,
+            source TEXT NOT NULL,
+            message TEXT NOT NULL,
+            details TEXT,
+            created_at TEXT DEFAULT (datetime('now'))
+        );
         """)
         self._sqlite_conn.commit()
 
@@ -693,6 +714,255 @@ class DatabaseManager:
                             r["payload"] = json.loads(r["payload"])
                         results.append(r)
                     return results
+
+    # -----------------------------------------------------------------
+    # CRUD: ITENS PUBLICADOS NOS MARKETPLACES
+    # -----------------------------------------------------------------
+
+    def save_published_item(self, item_data: Dict[str, Any]) -> str:
+        """Salva ou atualiza um item publicado nos marketplaces (Mercado Livre, etc)."""
+        record_id = item_data.get("id") or str(uuid.uuid4())
+        item_id = str(item_data.get("item_id", record_id))
+        platform = str(item_data.get("platform", "MERCADO_LIVRE"))
+        product_id = item_data.get("product_id")
+        title = item_data.get("title")
+        payload = item_data.get("payload", {})
+        response = item_data.get("response", {})
+        status = str(item_data.get("status", "ACTIVE"))
+        created_at = item_data.get("created_at") or utc_now().isoformat()
+
+        payload_str = json.dumps(payload, ensure_ascii=False) if isinstance(payload, (dict, list)) else str(payload or "")
+        response_str = json.dumps(response, ensure_ascii=False) if isinstance(response, (dict, list)) else str(response or "")
+
+        if self.use_sqlite:
+            cursor = self._sqlite_conn.cursor()
+            cursor.execute(
+                """
+                INSERT OR REPLACE INTO published_items (
+                    id, item_id, platform, product_id, title, payload, response, status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    record_id,
+                    item_id,
+                    platform,
+                    str(product_id) if product_id else None,
+                    title,
+                    payload_str,
+                    response_str,
+                    status,
+                    created_at,
+                ),
+            )
+            self._sqlite_conn.commit()
+            return item_id
+        else:
+            import psycopg2
+            with psycopg2.connect(self.database_url) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        INSERT INTO published_items (
+                            id, item_id, platform, product_id, title, payload, response, status, created_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (item_id) DO UPDATE SET
+                            title = EXCLUDED.title,
+                            response = EXCLUDED.response,
+                            status = EXCLUDED.status
+                        RETURNING item_id;
+                        """,
+                        (
+                            record_id,
+                            item_id,
+                            platform,
+                            str(product_id) if product_id else None,
+                            title,
+                            payload_str,
+                            response_str,
+                            status,
+                            created_at,
+                        ),
+                    )
+                    return cur.fetchone()[0]
+
+    def get_published_item(self, item_id: str) -> Optional[Dict[str, Any]]:
+        """Recupera um item publicado pelo item_id ou id primário."""
+        if self.use_sqlite:
+            cursor = self._sqlite_conn.cursor()
+            cursor.execute(
+                "SELECT * FROM published_items WHERE item_id = ? OR id = ?",
+                (item_id, item_id),
+            )
+            row = cursor.fetchone()
+            if row:
+                res = dict(row)
+                for field in ("payload", "response"):
+                    if isinstance(res.get(field), str):
+                        try:
+                            res[field] = json.loads(res[field])
+                        except Exception:
+                            pass
+                return res
+            return None
+        else:
+            import psycopg2
+            from psycopg2.extras import RealDictCursor
+            with psycopg2.connect(self.database_url) as conn:
+                with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                    cur.execute(
+                        "SELECT * FROM published_items WHERE item_id = %s OR id = %s",
+                        (item_id, item_id),
+                    )
+                    row = cur.fetchone()
+                    if row:
+                        res = dict(row)
+                        for field in ("payload", "response"):
+                            if isinstance(res.get(field), str):
+                                try:
+                                    res[field] = json.loads(res[field])
+                                except Exception:
+                                    pass
+                        return res
+                    return None
+
+    def get_published_items(self, platform: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
+        """Lista itens publicados com filtro opcional por plataforma."""
+        if self.use_sqlite:
+            cursor = self._sqlite_conn.cursor()
+            if platform:
+                cursor.execute(
+                    "SELECT * FROM published_items WHERE platform = ? ORDER BY created_at DESC LIMIT ?",
+                    (platform, limit),
+                )
+            else:
+                cursor.execute(
+                    "SELECT * FROM published_items ORDER BY created_at DESC LIMIT ?",
+                    (limit,),
+                )
+            results = []
+            for row in cursor.fetchall():
+                r = dict(row)
+                for field in ("payload", "response"):
+                    if isinstance(r.get(field), str):
+                        try:
+                            r[field] = json.loads(r[field])
+                        except Exception:
+                            pass
+                results.append(r)
+            return results
+        else:
+            import psycopg2
+            from psycopg2.extras import RealDictCursor
+            with psycopg2.connect(self.database_url) as conn:
+                with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                    if platform:
+                        cur.execute(
+                            "SELECT * FROM published_items WHERE platform = %s ORDER BY created_at DESC LIMIT %s",
+                            (platform, limit),
+                        )
+                    else:
+                        cur.execute(
+                            "SELECT * FROM published_items ORDER BY created_at DESC LIMIT %s",
+                            (limit,),
+                        )
+                    results = []
+                    for row in cur.fetchall():
+                        r = dict(row)
+                        for field in ("payload", "response"):
+                            if isinstance(r.get(field), str):
+                                try:
+                                    r[field] = json.loads(r[field])
+                                except Exception:
+                                    pass
+                        results.append(r)
+                    return results
+
+    # -----------------------------------------------------------------
+    # CRUD: LOGS DO SISTEMA E AUDITORIA
+    # -----------------------------------------------------------------
+
+    def save_log(self, log_data: Dict[str, Any]) -> str:
+        """Registra uma entrada de log para auditoria e feedback no painel."""
+        record_id = log_data.get("id") or str(uuid.uuid4())
+        level = str(log_data.get("level", "INFO")).upper()
+        source = str(log_data.get("source", "SYSTEM"))
+        message = str(log_data.get("message", ""))
+        details = log_data.get("details")
+        details_str = json.dumps(details, ensure_ascii=False) if isinstance(details, (dict, list)) else (str(details) if details is not None else None)
+        created_at = log_data.get("created_at") or utc_now().isoformat()
+
+        if self.use_sqlite:
+            cursor = self._sqlite_conn.cursor()
+            cursor.execute(
+                """
+                INSERT INTO logs (id, level, source, message, details, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (record_id, level, source, message, details_str, created_at),
+            )
+            self._sqlite_conn.commit()
+            return record_id
+        else:
+            import psycopg2
+            with psycopg2.connect(self.database_url) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        INSERT INTO logs (id, level, source, message, details, created_at)
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                        RETURNING id;
+                        """,
+                        (record_id, level, source, message, details_str, created_at),
+                    )
+                    return str(cur.fetchone()[0])
+
+    def get_logs(
+        self,
+        level: Optional[str] = None,
+        source: Optional[str] = None,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """Recupera logs ordenados cronologicamente (mais recentes primeiro)."""
+        if self.use_sqlite:
+            cursor = self._sqlite_conn.cursor()
+            query = "SELECT * FROM logs"
+            params: List[Any] = []
+            conditions = []
+            if level:
+                conditions.append("level = ?")
+                params.append(level.upper())
+            if source:
+                conditions.append("source = ?")
+                params.append(source)
+            if conditions:
+                query += " WHERE " + " AND ".join(conditions)
+            query += " ORDER BY created_at DESC LIMIT ?"
+            params.append(limit)
+
+            cursor.execute(query, tuple(params))
+            return [dict(row) for row in cursor.fetchall()]
+        else:
+            import psycopg2
+            from psycopg2.extras import RealDictCursor
+            with psycopg2.connect(self.database_url) as conn:
+                with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                    query = "SELECT * FROM logs"
+                    params: List[Any] = []
+                    conditions = []
+                    if level:
+                        conditions.append("level = %s")
+                        params.append(level.upper())
+                    if source:
+                        conditions.append("source = %s")
+                        params.append(source)
+                    if conditions:
+                        query += " WHERE " + " AND ".join(conditions)
+                    query += " ORDER BY created_at DESC LIMIT %s"
+                    params.append(limit)
+
+                    cur.execute(query, tuple(params))
+                    return [dict(row) for row in cur.fetchall()]
+
 
 
 # Instância global singleton

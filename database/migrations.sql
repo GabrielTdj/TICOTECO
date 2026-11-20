@@ -75,3 +75,34 @@ CREATE TABLE IF NOT EXISTS pending_approvals (
 
 CREATE INDEX IF NOT EXISTS idx_pending_approvals_status ON pending_approvals(status);
 CREATE INDEX IF NOT EXISTS idx_pending_approvals_type ON pending_approvals(approval_type);
+
+-- 5. Tabela de Anúncios e Itens Publicados nos Marketplaces
+CREATE TABLE IF NOT EXISTS published_items (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    item_id VARCHAR(100) NOT NULL UNIQUE,
+    platform VARCHAR(50) NOT NULL DEFAULT 'MERCADO_LIVRE',
+    product_id VARCHAR(100),
+    title VARCHAR(255),
+    payload JSONB,
+    response JSONB,
+    status VARCHAR(30) DEFAULT 'ACTIVE',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_published_items_item_id ON published_items(item_id);
+CREATE INDEX IF NOT EXISTS idx_published_items_platform ON published_items(platform);
+
+-- 6. Tabela de Logs e Diagnóstico do Sistema
+CREATE TABLE IF NOT EXISTS logs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    level VARCHAR(20) NOT NULL,
+    source VARCHAR(100) NOT NULL,
+    message TEXT NOT NULL,
+    details TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_logs_level ON logs(level);
+CREATE INDEX IF NOT EXISTS idx_logs_source ON logs(source);
+CREATE INDEX IF NOT EXISTS idx_logs_created_at ON logs(created_at);
+
